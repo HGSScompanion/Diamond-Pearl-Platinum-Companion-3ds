@@ -1,0 +1,25 @@
+DPPtCompanion - building a CIA (installable HOME menu icon)
+
+Files in this folder (already in your project folder): app.rsf, banner.png, audio.wav
+
+1. Check the tools (in the MSYS2 / devkitPro shell):
+       which makerom bannertool
+   If either says "not found", install the devkitPro tools package:
+       pacman -S 3dstools
+   If pacman has no makerom/bannertool, download "makerom" (Project_CTR) and
+   "bannertool" (Windows builds) and put the .exe files in
+   C:\devkitPro\tools\bin  (or any folder on your PATH).
+
+2. Build:
+       make cia
+   This builds the app as usual, then creates DPPtCompanion.cia in the project folder.
+
+3. Install: copy DPPtCompanion.cia to the SD card and install it with FBI
+   (Install and delete CIA / Install CIA). The app then has an icon on the HOME menu.
+
+Notes
+- Save data, the CSV and the music are unchanged: they live on the SD card
+  (3ds/pokewalker/ and 3ds/dspfirm.cdc), so the CIA and the .3dsx share the same save.
+- To update the app: build a new .cia and install it again over the old one (the
+  UniqueId in app.rsf must stay the same; it is 0xF8D07).
+- banner.png (256x128) and audio.wav (under 3 s) can be replaced with your own.

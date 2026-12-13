@@ -1,0 +1,19 @@
+# build output
+build/
+*.3dsx
+*.cia
+*.elf
+*.smdh
+*.t3x
+*.zip
+# ROMs and anything extracted from them (never upload these)
+roms/
+Roms/
+*.nds
+romfs/*.bin
+romfs/world/
+gfx/*.png
+_dex/
+_to_delete/
+*.wav
+data/
