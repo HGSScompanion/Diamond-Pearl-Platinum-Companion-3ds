@@ -27,465 +27,6 @@ typedef struct {
     const char *moves;   /* Pokemon only: comma-separated move list */
     const char *held;    /* Pokemon only: held item, or NULL */
 } Entry;
-
-
-typedef struct {
-    const char *name;
-    const char *unlock;
-    const char *advTypes;
-    const Entry *pokemon;
-    int nPokemon;
-    const Entry *items;
-    int nItems;
-} Course;
-
-
-/* P(name, level, group, steps, weight, moves, held)   I(name, steps, weight) */
-#define P(n, l, g, s, w, m, h) {n, s, l, g, w, m, h}
-#define I(n, s, w)             {n, s, 0, 0, w, NULL, NULL}
-#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-
-/* ---------- Refreshing Field ---------- */
-static const Entry c00_p[] = {
-    P("Kangaskhan", 8, 'A', 3000, 50, "Comet Punch, Leer, Fake Out", NULL), P("Doduo", 8, 'A', 2000, 70, "Peck, Growl, Quick Attack", NULL),
-    P("Nidoran (F)", 5, 'B', 500, 75, "Growl, Scratch", NULL), P("Nidoran (M)", 5, 'B', 500, 75, "Leer, Peck", NULL),
-    P("Pidgey", 5, 'C', 0, 100, "Tackle, Sand-Attack", NULL), P("Sentret", 5, 'C', 0, 100, "Scratch, Foresight, Defense Curl", NULL)
-};
-
-static const Entry c00_i[] = {
-    I("Revive", 2500, 20), I("Full Heal", 2000, 20), I("Burn Heal", 1000, 30),
-    I("Ice Heal", 900, 30), I("Chesto Berry", 800, 30), I("Awakening", 700, 40),
-    I("Cheri Berry", 600, 50), I("Parlyz Heal", 500, 50), I("Oran Berry", 300, 50),
-    I("Potion", 0, 100)
-};
-
-
-/* ---------- Noisy Forest ---------- */
-static const Entry c01_p[] = {
-    P("Wobbuffet", 15, 'A', 4000, 30, "Counter, Mirror Coat, Safeguard, Destiny Bond", NULL), P("Bellsprout", 8, 'A', 3000, 70, "Vine Whip, Growth", NULL),
-    P("Venonat", 6, 'B', 700, 89, "Tackle, Disable, Foresight, Supersonic", NULL), P("Paras", 6, 'B', 700, 89, "Scratch, Stun Spore, PoisonPowder", NULL),
-    P("Oddish", 5, 'C', 0, 100, "Absorb, Sweet Scent", NULL), P("Spearow", 5, 'C', 0, 100, "Peck, Growl, Leer", NULL)
-};
-
-static const Entry c01_i[] = {
-    I("Net Ball", 5000, 30), I("Revive", 2500, 20), I("Green Shard", 2000, 20),
-    I("Ether", 1000, 5), I("Energy Root", 900, 10), I("EnergyPowder", 800, 50),
-    I("Big Mushroom", 700, 10), I("Pecha Berry", 500, 50), I("TinyMushroom", 200, 50),
-    I("Cheri Berry", 0, 100)
-};
-
-
-/* ---------- Rugged Road ---------- */
-static const Entry c02_p[] = {
-    P("Magby", 9, 'A', 5000, 50, "Smog, Leer, Ember, Sunny Day", NULL), P("Onix", 9, 'A', 4000, 80, "Harden, Bind, Screech, Rock Throw", NULL),
-    P("Machop", 7, 'B', 1000, 92, "Low Kick, Leer, Focus Energy", NULL), P("Ponyta", 7, 'B', 1000, 92, "Growl, Tackle, Tail Whip", NULL),
-    P("Hoothoot", 6, 'C', 0, 100, "Tackle, Growl, Foresight, Hypnosis", NULL), P("Geodude", 8, 'C', 0, 100, "Defense Curl, Mud-Slap, Rock Polish", NULL)
-};
-
-static const Entry c02_i[] = {
-    I("PP Up", 7000, 3), I("Hard Stone", 5000, 10), I("Red Shard", 3000, 20),
-    I("Star Piece", 2000, 20), I("Full Heal", 1500, 20), I("Super Repel", 1000, 20),
-    I("Burn Heal", 800, 20), I("Antidote", 500, 40), I("Escape Rope", 100, 50),
-    I("Repel", 0, 100)
-};
-
-
-/* ---------- Beautiful Beach ---------- */
-static const Entry c03_p[] = {
-    P("Psyduck", 10, 'A', 4000, 70, "Water Sport, Scratch, Tail Whip, Water Gun", NULL), P("Staryu", 10, 'A', 5000, 60, "Tackle, Harden, Water Gun, Rapid Spin", NULL),
-    P("Slowpoke", 8, 'B', 1000, 87, "Curse, Yawn, Tackle, Growl", NULL), P("Poliwag", 8, 'B', 1500, 87, "Water Sport, Bubble, Hypnosis", NULL),
-    P("Sunkern", 6, 'C', 0, 100, "Absorb, Growth, Mega Drain", NULL), P("Wooper", 6, 'C', 0, 100, "Water Gun, Tail Whip, Mud Sport", NULL)
-};
-
-static const Entry c03_i[] = {
-    I("Dive Ball", 5000, 30), I("Big Pearl", 4000, 20), I("Blue Shard", 3000, 20),
-    I("Heart Scale", 2000, 20), I("Leppa Berry", 1800, 20), I("Full Heal", 1500, 30),
-    I("Aspear Berry", 1000, 20), I("Soda Pop", 800, 50), I("Rawst Berry", 100, 40),
-    I("Fresh Water", 0, 100)
-};
-
-
-/* ---------- Suburban Area ---------- */
-static const Entry c04_p[] = {
-    P("Elekid", 11, 'A', 5000, 15, "Quick Attack, Leer, Low Kick, ThunderPunch", NULL), P("Magnemite", 11, 'A', 4000, 40, "Metal Sound, Tackle, ThunderShock, Supersonic", NULL),
-    P("Magnemite", 8, 'B', 1000, 85, "Metal Sound, Tackle, ThunderShock", NULL), P("Murkrow", 11, 'B', 1000, 45, "Peck, Astonish, Pursuit, Haze", NULL),
-    P("Hoothoot", 7, 'C', 0, 100, "Tackle, Growl, Foresight, Hypnosis", NULL), P("Rattata", 7, 'C', 0, 100, "Tackle, Tail Whip, Quick Attack, Focus Energy", NULL)
-};
-
-static const Entry c04_i[] = {
-    I("PP Up", 5000, 3), I("Guard Spec.", 2000, 30), I("X Sp. Def", 1500, 30),
-    I("X Special", 1250, 30), I("Dire Hit", 1000, 30), I("X Accuracy", 750, 30),
-    I("X Speed", 500, 30), I("X Defend", 250, 30), I("X Attack", 100, 30),
-    I("Potion", 0, 100)
-};
-
-
-/* ---------- Dim Cave ---------- */
-static const Entry c05_p[] = {
-    P("Smoochum", 12, 'A', 5000, 50, "Pound, Lick, Sweet Kiss, Avalanche", NULL), P("Gastly", 15, 'A', 5000, 20, "Hypnosis, Spite, Curse, Destiny Bond", NULL),
-    P("Gastly", 10, 'B', 1000, 92, "Hypnosis, Lick, Spite, Mean Look", NULL), P("Onix", 10, 'B', 1000, 92, "Harden, Bind, Screech, Rock Throw", NULL),
-    P("Zubat", 8, 'C', 0, 100, "Leech Life, Supersonic", NULL), P("Machop", 8, 'C', 0, 100, "Low Kick, Leer, Focus Energy", NULL)
-};
-
-static const Entry c05_i[] = {
-    I("TM18 Rain Dance", 6000, 20), I("SilverPowder", 5000, 5), I("Yellow Shard", 4500, 20),
-    I("Elixir", 3000, 5), I("Persim Berry", 2500, 20), I("Max Potion", 2000, 10),
-    I("Max Ether", 1500, 5), I("Hyper Potion", 1000, 20), I("Ether", 500, 20),
-    I("Sitrus Berry", 0, 100)
-};
-
-
-/* ---------- Blue Lake ---------- */
-static const Entry c06_p[] = {
-    P("Dratini", 10, 'A', 5000, 30, "Wrap, Leer, Thunder Wave", NULL), P("Poliwag", 15, 'A', 4000, 60, "Water Sport, Hypnosis, DoubleSlap, Belly Drum", NULL),
-    P("Krabby", 12, 'B', 500, 72, "ViceGrip, Leer, Harden, Crabhammer", NULL), P("Shellder", 12, 'B', 500, 92, "Tackle, Withdraw, Supersonic", NULL),
-    P("Goldeen", 9, 'C', 0, 100, "Peck, Tail Whip, Water Sport, Supersonic", NULL), P("Tentacool", 9, 'C', 0, 100, "Poison Sting, Supersonic, Constrict", NULL)
-};
-
-static const Entry c06_i[] = {
-    I("TM11 Sunny Day", 5000, 20), I("Net Ball", 4000, 10), I("Dive Ball", 3500, 10),
-    I("Lum Berry", 3000, 15), I("Star Piece", 2500, 5), I("Stardust", 2000, 20),
-    I("Sitrus Berry", 1000, 20), I("Pearl", 500, 5), I("Leppa Berry", 100, 20),
-    I("Fresh Water", 0, 100)
-};
-
-
-/* ---------- Town Outskirts ---------- */
-static const Entry c07_p[] = {
-    P("Abra", 15, 'A', 5000, 40, "Teleport", NULL), P("Voltorb", 15, 'A', 3000, 60, "Tackle, SonicBoom, Spark, Rollout", NULL),
-    P("Koffing", 13, 'B', 1500, 75, "Tackle, Smog, SmokeScreen, Selfdestruct", NULL), P("Grimer", 13, 'B', 1500, 92, "Pound, Harden, Mud-Slap, Disable", NULL),
-    P("Rattata", 16, 'C', 0, 100, "Focus Energy, Bite, Pursuit, Hyper Fang", NULL), P("Furret", 15, 'C', 0, 100, "Foresight, Defense Curl, Quick Attack, Fury Swipes", NULL)
-};
-
-static const Entry c07_i[] = {
-    I("TM37 Sandstorm", 5000, 20), I("Guard Spec.", 3000, 20), I("X Sp. Def", 2500, 10),
-    I("Ultra Ball", 2000, 20), I("Lum Berry", 1500, 20), I("X Attack", 1000, 20),
-    I("Great Ball", 750, 10), I("X Accuracy", 500, 20), I("Dire Hit", 100, 20),
-    I("Poke Ball", 0, 100)
-};
-
-
-/* ---------- Hoenn Field ---------- */
-static const Entry c08_p[] = {
-    P("Skitty", 30, 'A', 7500, 50, "Attract, Assist, Charm, Faint Attack", NULL), P("Linoone", 30, 'A', 5000, 75, "Sand-Attack, Odor Sleuth, Mud Sport, Fury Swipes", NULL),
-    P("Illumise", 25, 'B', 2000, 84, "Charm, Moonlight, Wish, Encore", NULL), P("Volbeat", 25, 'B', 2000, 84, "Moonlight, Quick Attack, Tail Glow, Signal Beam", NULL),
-    P("Zigzagoon", 17, 'C', 0, 100, "Tail Whip, Headbutt, Sand-Attack, Odor Sleuth", NULL), P("Wurmple", 15, 'C', 0, 100, "Tackle, String Shot, Poison Sting, Bug Bite", NULL)
-};
-
-static const Entry c08_i[] = {
-    I("Ganlon Berry", 8000, 5), I("Wacan Berry", 3500, 10), I("Passho Berry", 3000, 10),
-    I("Occa Berry", 2500, 20), I("Qualot Berry", 2000, 20), I("Kelpsy Berry", 1500, 20),
-    I("Pomeg Berry", 1000, 20), I("Nanab Berry", 500, 20), I("Bluk Berry", 250, 20),
-    I("Razz Berry", 0, 100)
-};
-
-
-/* ---------- Warm Beach ---------- */
-static const Entry c09_p[] = {
-    P("Wailmer", 31, 'A', 7000, 50, "Water Pulse, Mist, Rest, Brine", NULL), P("Azurill", 20, 'A', 5000, 50, "Tail Whip, Bubble, Slam, Water Gun", NULL),
-    P("Horsea", 20, 'B', 1500, 84, "Leer, Water Gun, Focus Energy, BubbleBeam", NULL), P("Carvanha", 26, 'B', 1500, 84, "Ice Fang, Screech, Swagger, Assurance", NULL),
-    P("Goldeen", 22, 'C', 0, 100, "Water Sport, Supersonic, Horn Attack, Aqua Tail", NULL), P("Magikarp", 15, 'C', 0, 100, "Splash, Tackle", NULL)
-};
-
-static const Entry c09_i[] = {
-    I("Liechi Berry", 8000, 5), I("Fire Stone", 5000, 5), I("Yellow Shard", 4900, 20),
-    I("Blue Shard", 4000, 20), I("Heart Scale", 3000, 5), I("Big Pearl", 2500, 5),
-    I("Revive", 2000, 40), I("Pearl", 1000, 10), I("Wepear Berry", 100, 20),
-    I("Fresh Water", 0, 100)
-};
-
-
-/* ---------- Volcano Path ---------- */
-static const Entry c10_p[] = {
-    P("Slugma", 31, 'A', 5000, 70, "Ember, Recover, AncientPower, Amnesia", NULL), P("Meditite", 32, 'A', 5000, 60, "Feint, Calm Mind, Force Palm, Hi Jump Kick", NULL),
-    P("Houndour", 27, 'B', 2000, 85, "Roar, Bite, Odor Sleuth, Beat Up", NULL), P("Rhyhorn", 25, 'B', 2000, 85, "Stomp, Fury Attack, Scary Face, Rock Blast", NULL),
-    P("Ponyta", 19, 'C', 0, 100, "Tail Whip, Ember, Flame Wheel, Stomp", NULL), P("Geodude", 29, 'C', 0, 100, "Selfdestruct, Rollout, Rock Blast, Earthquake", NULL)
-};
-
-static const Entry c10_i[] = {
-    I("Apicot Berry", 8000, 5), I("Sun Stone", 5500, 5), I("Moon Stone", 5000, 20),
-    I("Flame Orb", 4000, 5), I("Lava Cookie", 3000, 5), I("Revive", 2000, 30),
-    I("Pinap Berry", 1000, 20), I("Red Shard", 500, 20), I("Ice Heal", 100, 50),
-    I("Potion", 0, 100)
-};
-
-
-/* ---------- Treehouse ---------- */
-static const Entry c11_p[] = {
-    P("Kecleon", 30, 'A', 5000, 30, "Feint, Psybeam, Shadow Sneak, Slash", NULL), P("Castform", 30, 'A', 5000, 30, "Rain Dance, Sunny Day, Hail, Weather Ball", NULL),
-    P("Girafarig", 28, 'B', 1000, 85, "Agility, Psybeam, Baton Pass, Assurance", NULL), P("Stantler", 28, 'B', 1000, 85, "Hypnosis, Stomp, Confuse Ray, Calm Mind", NULL),
-    P("Gloom", 14, 'C', 0, 100, "Absorb, Sweet Scent, Acid, PoisonPowder", NULL), P("Weepinbell", 13, 'C', 0, 100, "Vine Whip, Growth, Wrap, Sleep Powder", NULL)
-};
-
-static const Entry c11_i[] = {
-    I("Salac Berry", 8000, 5), I("Calcium", 4500, 10), I("Max Elixir", 4000, 3),
-    I("Max Ether", 3000, 5), I("Max Potion", 3500, 20), I("Ether", 2000, 5),
-    I("Revival Herb", 1000, 20), I("Heal Powder", 500, 20), I("Energy Root", 100, 20),
-    I("EnergyPowder", 0, 100)
-};
-
-
-/* ---------- Scary Cave ---------- */
-static const Entry c12_p[] = {
-    P("Marowak", 30, 'A', 5000, 45, "Bonemerang, Rage, False Swipe, Thrash", NULL), P("Tauros", 30, 'A', 5000, 45, "Pursuit, Rest, Payback, Zen Headbutt", NULL),
-    P("Golbat", 33, 'B', 500, 65, "Wing Attack, Confuse Ray, Air Cutter, Mean Look", NULL), P("Natu", 24, 'B', 1000, 55, "Teleport, Miracle Eye, Me First, Confuse Ray", NULL),
-    P("Machop", 13, 'C', 0, 100, "Leer, Focus Energy, Karate Chop, Bullet Punch", NULL), P("Gastly", 15, 'C', 0, 100, "Mean Look, Curse, Night Shade, Spite", NULL)
-};
-
-static const Entry c12_i[] = {
-    I("Petaya Berry", 8000, 5), I("Iron", 4900, 5), I("Thick Club", 4500, 5),
-    I("Dusk Ball", 4000, 20), I("Blue Shard", 3900, 20), I("Old Gateau", 3500, 5),
-    I("Green Shard", 2000, 20), I("Yellow Shard", 1500, 20), I("Red Shard", 1000, 20),
-    I("Repel", 0, 100)
-};
-
-
-/* ---------- Sinnoh Field ---------- */
-static const Entry c13_p[] = {
-    P("Mime Jr.", 29, 'A', 7000, 40, "Light Screen, Reflect, Psybeam, Substitute", NULL), P("Combee", 30, 'A', 7000, 45, "Sweet Scent, Gust, Bug Bite", NULL),
-    P("Shinx", 33, 'B', 3000, 55, "Roar, Swagger, Thunder Fang, Crunch", NULL), P("Budew", 30, 'B', 3000, 55, "Water Sport, Stun Spore, Mega Drain, Worry Seed", NULL),
-    P("Bidoof", 13, 'C', 0, 100, "Tackle, Growl, Defense Curl, Rollout", NULL), P("Kricketot", 15, 'C', 0, 100, "Growl, Bide, Bug Bite", NULL)
-};
-
-static const Entry c13_i[] = {
-    I("Rare Candy", 5000, 10), I("Full Restore", 4000, 10), I("Max Potion", 3800, 20),
-    I("Repeat Ball", 3000, 20), I("Timer Ball", 2500, 20), I("Revive", 2000, 20),
-    I("Hyper Potion", 1500, 20), I("Full Heal", 1000, 20), I("Nest Ball", 500, 20),
-    I("Super Potion", 0, 100)
-};
-
-
-/* ---------- Icy Mountain Rd. ---------- */
-static const Entry c14_p[] = {
-    P("Snover", 31, 'A', 10000, 50, "Wood Hammer, Mist, Ice Shard, Ingrain", NULL), P("Snorunt", 28, 'A', 10000, 50, "Icy Wind, Headbutt, Protect, Ice Fang", NULL),
-    P("Sneasel", 28, 'B', 3000, 55, "Faint Attack, Crush Claw, Agility, Icy Wind", NULL), P("Bronzor", 20, 'B', 3000, 75, "Hypnosis, Imprison, Confuse Ray, Extrasensory", NULL),
-    P("Swinub", 16, 'C', 0, 100, "Mud Sport, Powder Snow, Mud-Slap, Endure", NULL), P("Mareep", 15, 'C', 0, 100, "Tackle, Growl, ThunderShock, Thunder Wave", NULL)
-};
-
-static const Entry c14_i[] = {
-    I("TM07 Hail", 6000, 20), I("Yache Berry", 5000, 10), I("Rindo Berry", 4500, 10),
-    I("Icy Rock", 4000, 5), I("Smooth Rock", 3500, 5), I("Heat Rock", 3000, 5),
-    I("Damp Rock", 2500, 5), I("Max Repel", 1000, 30), I("Full Heal", 100, 40),
-    I("X Defend", 0, 100)
-};
-
-
-/* ---------- Big Forest ---------- */
-static const Entry c15_p[] = {
-    P("Tropius", 35, 'A', 6000, 50, "Stomp, Sweet Scent, Whirlwind, Magical Leaf", NULL), P("Bonsly", 30, 'A', 5000, 40, "Mimic, Block, Faint Attack, Rock Tomb", NULL),
-    P("Tangela", 30, 'B', 1000, 55, "Vine Whip, Bind, Mega Drain, Stun Spore", NULL), P("Bibarel", 30, 'B', 1000, 55, "Water Gun, Headbutt, Hyper Fang, Yawn", NULL),
-    P("Mareep", 19, 'C', 0, 100, "Growl, ThunderShock, Thunder Wave, Cotton Spore", NULL), P("Exeggcute", 17, 'C', 0, 100, "Hypnosis, Reflect, Leech Seed, Bullet Seed", NULL)
-};
-
-static const Entry c15_i[] = {
-    I("Hondew Berry", 5000, 10), I("Qualot Berry", 4500, 10), I("Bluk Berry", 4000, 10),
-    I("Durin Berry", 3500, 20), I("Big Mushroom", 3000, 50), I("Belue Berry", 2500, 20),
-    I("Honey", 2000, 20), I("Tamato Berry", 1000, 20), I("Grepa Berry", 500, 20),
-    I("TinyMushroom", 0, 100)
-};
-
-
-/* ---------- White Lake ---------- */
-static const Entry c16_p[] = {
-    P("Chingling", 22, 'A', 5000, 50, "Astonish, Recover, Uproar, Last Resort", NULL), P("Misdreavus", 32, 'A', 6000, 50, "Destiny Bond, Psybeam, Pain Split, Payback", NULL),
-    P("Haunter", 25, 'B', 500, 55, "Night Shade, Confuse Ray, Sucker Punch, Shadow Punch", NULL), P("Buizel", 28, 'B', 1000, 65, "Pursuit, Swift, Aqua Jet, Baton Pass", NULL),
-    P("Remoraid", 19, 'C', 0, 100, "Lock-On, Psybeam, Aurora Beam, BubbleBeam", NULL), P("Chinchou", 17, 'C', 0, 100, "Thunder Wave, Flail, Water Gun, Confuse Ray", NULL)
-};
-
-static const Entry c16_i[] = {
-    I("TM68 Giga Impact", 10000, 1), I("Kebia Berry", 5000, 10), I("Chople Berry", 4500, 10),
-    I("Watmel Berry", 4000, 20), I("Pamtre Berry", 3500, 20), I("Spelon Berry", 3000, 20),
-    I("Nomel Berry", 2500, 20), I("Rabuta Berry", 2000, 20), I("Magost Berry", 1000, 20),
-    I("Cornn Berry", 0, 100)
-};
-
-
-/* ---------- Stormy Beach ---------- */
-static const Entry c17_p[] = {
-    P("Finneon", 26, 'A', 4000, 30, "Rain Dance, Gust, Water Pulse, Captivate", NULL), P("Shellos (West)", 30, 'A', 5000, 55, "Mud Bomb, Mirror Coat, Rain Dance, Body Slam", NULL),
-    P("Magikarp", 30, 'B', 500, 65, "Splash, Tackle, Flail, Bounce", NULL), P("Seel", 27, 'B', 1500, 65, "Encore, Rest, Aqua Ring, Aurora Beam", NULL),
-    P("Psyduck", 22, 'C', 0, 100, "Ice Punch, Disable, Confusion, Yawn", NULL), P("Shellder", 20, 'C', 0, 100, "Supersonic, Icicle Spear, Protect, Leer", NULL)
-};
-
-static const Entry c17_i[] = {
-    I("PP Up", 5000, 10), I("Payapa Berry", 4500, 10), I("Coba Berry", 4000, 10),
-    I("Shuca Berry", 3500, 10), I("Tanga Berry", 3000, 10), I("Charti Berry", 2500, 10),
-    I("Heal Ball", 2000, 20), I("Quick Ball", 1500, 20), I("Heart Scale", 800, 40),
-    I("Fresh Water", 0, 100)
-};
-
-
-/* ---------- Resort ---------- */
-static const Entry c18_p[] = {
-    P("Pachirisu", 33, 'A', 8000, 45, "Flail, Sweet Kiss, Discharge, Super Fang", NULL), P("Pikachu", 30, 'A', 8000, 45, "Double Team, Slam, Thunderbolt, Feint", NULL),
-    P("Jigglypuff", 30, 'B', 4000, 55, "Rollout, DoubleSlap, Rest, Body Slam", NULL), P("Clefairy", 31, 'B', 4000, 55, "Wake-Up Slap, Cosmic Power, Lucky Chant, Metronome", NULL),
-    P("Marill", 25, 'C', 0, 100, "Water Gun, Rollout, BubbleBeam, Aqua Ring", NULL), P("Hoppip", 25, 'C', 0, 100, "Sleep Powder, Bullet Seed, Leech Seed, Mega Drain", NULL)
-};
-
-static const Entry c18_i[] = {
-    I("Luxury Ball", 6000, 10), I("Poke Doll", 5000, 10), I("Fluffy Tail", 3000, 20),
-    I("Moomoo Milk", 2500, 20), I("Honey", 2000, 5), I("Soda Pop", 1000, 20),
-    I("Max Repel", 800, 5), I("Lemonade", 500, 5), I("Green Shard", 200, 20),
-    I("Fresh Water", 0, 100)
-};
-
-
-/* ---------- Quiet Cave ---------- */
-static const Entry c19_p[] = {
-    P("Spiritomb", 31, 'A', 10000, 5, "Hypnosis, Dream Eater, Ominous Wind, Sucker Punch", NULL), P("Munchlax", 33, 'A', 10000, 15, "Screech, Stockpile, Swallow, Body Slam", NULL),
-    P("Chingling", 26, 'B', 500, 45, "Astonish, Confusion, Uproar, Last Resort", NULL), P("Feebas", 30, 'B', 500, 20, "Splash, Tackle, Flail", NULL),
-    P("Noctowl", 30, 'C', 0, 100, "Hypnosis, Reflect, Confusion, Take Down", NULL), P("Golbat", 33, 'C', 0, 100, "Wing Attack, Confuse Ray, Air Cutter, Mean Look", NULL)
-};
-
-static const Entry c19_i[] = {
-    I("TM15 Hyper Beam", 10000, 1), I("Nugget", 5500, 5), I("TM10 Hidden Power", 5000, 20),
-    I("Max Elixir", 4500, 5), I("Big Pearl", 3000, 10), I("Heart Scale", 2500, 30),
-    I("Dusk Ball", 2000, 20), I("Stardust", 1000, 20), I("Pearl", 500, 20),
-    I("Elixir", 0, 100)
-};
-
-
-/* ---------- Beyond the Sea ---------- */
-static const Entry c20_p[] = {
-    P("Staryu", 18, 'A', 5000, 20, "Water Gun, Rapid Spin, Recover, Light Screen", "Water Stone"), P("Octillery", 19, 'A', 5000, 5, "Psybeam, Aurora Beam, BubbleBeam, Signal Beam", "Focus Band"),
-    P("Horsea", 15, 'B', 2500, 55, "SmokeScreen, Leer, Water Gun, Focus Energy", NULL), P("Corsola", 16, 'B', 2500, 55, "Harden, Bubble, Recover, Refresh", NULL),
-    P("Remoraid", 14, 'C', 0, 100, "Water Gun, Lock-On, Psybeam, Aurora Beam", NULL), P("Chinchou", 12, 'C', 0, 100, "Supersonic, Thunder Wave, Flail, Water Gun", NULL)
-};
-
-static const Entry c20_i[] = {
-    I("Chilan Berry", 5000, 20), I("Babiri Berry", 4500, 20), I("Colbur Berry", 4000, 20),
-    I("Haban Berry", 3500, 20), I("Kasib Berry", 3000, 20), I("Kelpsy Berry", 2500, 20),
-    I("Pamtre Berry", 2000, 20), I("Spelon Berry", 1500, 20), I("Pomeg Berry", 1000, 20),
-    I("Stardust", 0, 100)
-};
-
-
-/* ---------- Night Sky's Edge ---------- */
-static const Entry c21_p[] = {
-    P("Clefairy", 8, 'A', 5000, 55, "Pound, Encore, Sing, Moonlight", NULL), P("Jigglypuff", 10, 'A', 5000, 55, "Sing, Defense Curl, Pound", NULL),
-    P("Zubat", 9, 'B', 2500, 75, "Leech Life, Supersonic, Astonish", NULL), P("Hoothoot", 6, 'B', 2500, 75, "Tackle, Growl, Foresight, Hypnosis", NULL),
-    P("Geodude", 5, 'C', 0, 100, "Tackle, Defense Curl, Mud Sport", NULL), P("Onix", 5, 'C', 0, 100, "Mud Sport, Tackle, Harden, Rock Throw", NULL)
-};
-
-static const Entry c21_i[] = {
-    I("TM29 Psychic", 10000, 1), I("Moon Stone", 5000, 30), I("Rare Bone", 4000, 20),
-    I("Star Piece", 3500, 20), I("Green Shard", 3000, 20), I("Yellow Shard", 2500, 20),
-    I("Red Shard", 2000, 20), I("Blue Shard", 1500, 20), I("Pearl", 1000, 10),
-    I("Stardust", 0, 100)
-};
-
-
-/* ---------- Yellow Forest ---------- */
-static const Entry c22_p[] = {
-    P("Pikachu", 15, 'A', 10000, 2, "Fly, Thunder, Growl, Tail Whip", "Shuca Berry"), P("Pikachu", 14, 'A', 9500, 3, "Surf, Thunderbolt, Thunder Wave, Quick Attack", "Lum Berry"),
-    P("Pikachu", 13, 'B', 2000, 35, "Flail, Helping Hand, Shock Wave, Thunder Wave", "Leppa Berry"), P("Pikachu", 12, 'B', 5000, 8, "Volt Tackle, Fake Out, ThunderShock, Growl", "Sitrus Berry"),
-    P("Pikachu", 10, 'C', 0, 100, "ThunderShock, Growl, Tail Whip, Thunder Wave", "TinyMushroom"), P("Pikachu", 10, 'C', 0, 100, "ThunderShock, Growl, Tail Whip", "Oran Berry")
-};
-
-static const Entry c22_i[] = {
-    I("Light Ball", 7000, 3), I("Thunderstone", 6000, 5), I("Miracle Seed", 5000, 10),
-    I("Big Root", 4000, 10), I("Aspear Berry", 1000, 40), I("Rawst Berry", 900, 40),
-    I("Pecha Berry", 800, 50), I("Chesto Berry", 700, 50), I("Cheri Berry", 600, 50),
-    I("Big Mushroom", 0, 100)
-};
-
-
-/* ---------- Rally ---------- */
-static const Entry c23_p[] = {
-    P("Chatot", 15, 'A', 1000, 25, "Peck, Growl, Mirror Move, Sing", NULL), P("Sableye", 15, 'A', 1000, 25, "Foresight, Night Shade, Astonish, Fury Swipes", NULL),
-    P("Pikachu", 10, 'B', 500, 55, "ThunderShock, Growl, Tail Whip, Thunder Wave", NULL), P("Croagunk", 10, 'B', 500, 55, "Astonish, Mud-Slap, Poison Sting, Taunt", NULL),
-    P("Buneary", 5, 'C', 0, 100, "Splash, Pound, Defense Curl, Foresight", NULL), P("Pachirisu", 5, 'C', 0, 100, "Growl, Bide, Quick Attack", NULL)
-};
-
-static const Entry c23_i[] = {
-    I("Yellow Flute", 1000, 5), I("Max Revive", 900, 10), I("Elixir", 800, 5),
-    I("Pearl", 700, 20), I("Max Repel", 500, 30), I("Super Potion", 300, 70),
-    I("Escape Rope", 200, 40), I("Parlyz Heal", 150, 40), I("Antidote", 100, 40),
-    I("Potion", 0, 100)
-};
-
-
-/* ---------- Sightseeing ---------- */
-static const Entry c24_p[] = {
-    P("Torchic", 10, 'A', 10000, 1, "Scratch, Growl, Focus Energy, Ember", NULL), P("Eevee", 10, 'A', 7000, 10, "Tail Whip, Tackle, Helping Hand, Sand-Attack", NULL),
-    P("Pelipper", 15, 'B', 3000, 35, "Water Sport, Wing Attack, Supersonic, Water Gun", NULL), P("Poliwhirl", 15, 'B', 2000, 35, "Bubble, Hypnosis, Water Gun, DoubleSlap", NULL),
-    P("Meowth", 10, 'C', 0, 100, "Scratch, Growl, Bite, Fake Out", NULL), P("Pikachu", 8, 'C', 0, 100, "ThunderShock, Growl, Tail Whip, Thunder Wave", NULL)
-};
-
-static const Entry c24_i[] = {
-    I("Rare Candy", 5000, 10), I("Old Gateau", 4500, 10), I("Energy Root", 3500, 15),
-    I("EnergyPowder", 3000, 15), I("Moomoo Milk", 2600, 30), I("Fresh Water", 2200, 30),
-    I("Soda Pop", 1800, 35), I("Lemonade", 1400, 35), I("Lava Cookie", 1000, 50),
-    I("Honey", 0, 100)
-};
-
-
-/* ---------- Winner's Path ---------- */
-static const Entry c25_p[] = {
-    P("Munchlax", 5, 'A', 8000, 5, "Metronome, Tackle, Defense Curl, Selfdestruct", "Leftovers"), P("Beldum", 5, 'A', 8000, 20, "Take Down, Zen Headbutt, Iron Head, Iron Defense", "Shuca Berry"),
-    P("Horsea", 5, 'B', 3000, 55, "Bubble, SmokeScreen, Muddy Water", "Dragon Scale"), P("Duskull", 5, 'B', 3000, 55, "Leer, Night Shade, Imprison", "Reaper Cloth"),
-    P("Magikarp", 5, 'C', 0, 100, "Splash, Bounce", "Wacan Berry"), P("Bronzor", 5, 'C', 0, 100, "Tackle, Confusion, Trick Room", "Occa Berry")
-};
-
-static const Entry c25_i[] = {
-    I("Focus Sash", 10000, 3), I("Choice Scarf", 9000, 3), I("Choice Band", 8000, 3),
-    I("Choice Specs", 7000, 3), I("Power Herb", 6000, 3), I("White Herb", 5000, 3),
-    I("Sitrus Berry", 2000, 20), I("Lum Berry", 1000, 20), I("Persim Berry", 500, 50),
-    I("Chesto Berry", 0, 100)
-};
-
-
-/* ---------- Amity Meadow ---------- */
-static const Entry c26_p[] = {
-    P("Elekid", 5, 'A', 5000, 20, "Quick Attack, Leer, ThunderPunch", "Tamato Berry"), P("Magby", 5, 'A', 5000, 20, "Smog, Leer, Fire Punch", "Kelpsy Berry"),
-    P("Smoochum", 5, 'B', 2000, 55, "Pound, Lick, Ice Punch", "Hondew Berry"), P("Happiny", 5, 'B', 2000, 55, "Pound, Charm, Copycat, Heal Bell", "Pomeg Berry"),
-    P("Igglybuff", 5, 'C', 0, 100, "Sing, Charm, Defense Curl, Wish", "Grepa Berry"), P("Cleffa", 5, 'C', 0, 100, "Pound, Charm, Encore, Metronome", "Qualot Berry")
-};
-
-static const Entry c26_i[] = {
-    I("Electirizer", 2550, 5), I("Magmarizer", 2500, 5), I("Sun Stone", 2050, 10),
-    I("Moon Stone", 2000, 10), I("Oval Stone", 1500, 10), I("Star Piece", 1000, 50),
-    I("Moomoo Milk", 700, 50), I("Lemonade", 600, 60), I("Soda Pop", 500, 70),
-    I("Fresh Water", 0, 100)
-};
-
-
-#define DATA(n, u, a, p, i) {n, u, a, p, COUNT(p), i, COUNT(i)}
-
-/* Course names, order, unlock info and data from altissimo1.github.io
-   (saved copy), cross-checked against Bulbapedia / Pokemon Database. */
-static const Course courses[] = {
-    DATA("Refreshing Field", "Default (0 watts)", "Fire, Bug, Flying", c00_p, c00_i),
-    DATA("Noisy Forest", "Default", "Fire, Ice, Flying", c01_p, c01_i),
-    DATA("Rugged Road", "50 watts", "Water, Fighting, Ground", c02_p, c02_i),
-    DATA("Beautiful Beach", "200 watts", "Grass, Electric, Dragon", c03_p, c03_i),
-    DATA("Suburban Area", "500 watts", "Fighting, Normal, Psychic", c04_p, c04_i),
-    DATA("Dim Cave", "1,000 watts", "Water, Dark, Rock", c05_p, c05_i),
-    DATA("Blue Lake", "2,000 watts", "Grass, Electric, Dragon", c06_p, c06_i),
-    DATA("Town Outskirts", "3,000 watts", "Fighting, Ghost, Normal", c07_p, c07_i),
-    DATA("Hoenn Field", "5,000 watts + National Dex", "Fire, Bug, Flying", c08_p, c08_i),
-    DATA("Warm Beach", "7,500 watts + National Dex", "Grass, Electric, Dragon", c09_p, c09_i),
-    DATA("Volcano Path", "10,000 watts + National Dex", "Water, Fighting, Rock", c10_p, c10_i),
-    DATA("Treehouse", "15,000 watts + National Dex", "Fire, Ice, Flying", c11_p, c11_i),
-    DATA("Scary Cave", "20,000 watts + National Dex", "Dark, Ghost, Rock", c12_p, c12_i),
-    DATA("Sinnoh Field", "25,000 watts + National Dex", "Fire, Ice, Flying", c13_p, c13_i),
-    DATA("Icy Mountain Rd.", "30,000 watts + National Dex", "Fire, Ice, Ground", c14_p, c14_i),
-    DATA("Big Forest", "40,000 watts + National Dex", "Fire, Ice, Flying", c15_p, c15_i),
-    DATA("White Lake", "50,000 watts + National Dex", "Grass, Electric, Dragon", c16_p, c16_i),
-    DATA("Stormy Beach", "65,000 watts + National Dex", "Grass, Electric, Dragon", c17_p, c17_i),
-    DATA("Resort", "80,000 watts + National Dex", "Fighting, Normal, Psychic", c18_p, c18_i),
-    DATA("Quiet Cave", "100,000 watts + National Dex", "Dark, Psychic, Ghost", c19_p, c19_i),
-    DATA("Beyond the Sea", "Trade for a foreign Pokemon via GTS", "Grass, Electric, Dragon", c20_p, c20_i),
-    DATA("Night Sky's Edge", "Event: obtain a Jirachi", "Water, Fighting, Ground", c21_p, c21_i),
-    DATA("Yellow Forest", "Past Wi-Fi event", "Ground, Electric, Grass", c22_p, c22_i),
-    DATA("Rally", "Past Nintendo event", "Ground, Psychic, Ice", c23_p, c23_i),
-    DATA("Sightseeing", "Past Nintendo event", "Water, Electric, Fighting", c24_p, c24_i),
-    DATA("Winner's Path", "Past event", "Dark, Electric, Fighting", c25_p, c25_i),
-    DATA("Amity Meadow", "Past event", "Fighting, Ground, Fire", c26_p, c26_i)
-};
-
-
-#define NUM_COURSES ((int)(sizeof(courses) / sizeof(courses[0])))
 #define SAVE_ROOT "sdmc:"
 #define SAVE_DIR  SAVE_ROOT "/3ds/pokewalker"
 
@@ -494,9 +35,9 @@ static int theme = 0;
 static int bigText = 0;
 static unsigned char *svGen = NULL, *svSto = NULL;
 
-static int infoOpen = 0;
+
    /* first launch: asks whether to import the cartridge save automatically */
-static int homeOpen = 0, homeRow = 0, menuHome = 0;
+static int homeOpen = 0, homeRow = 0;
 
 static int dxOpen = 0;
                                 /* standalone Pokedex */
@@ -782,7 +323,7 @@ static int pk4Decode(const unsigned char *p, int party, Mon *m) {
     return 1;
 }
    /* extRet: Filters / Settings were opened from Game save tools; pwRet: the Pokewalker pages were opened from Game save tools */
-static int infoMenu = 0, infoMenuRow = 0, dxFromSave = 0;
+static int dxFromSave = 0;
 
 
 /* forms seen, from the Pokedex block (Unown list, 2-4 bit form fields) */
@@ -974,10 +515,17 @@ static const char *dxSlotLabel(int slot) {
 /* version of the wild encounters: 1 HG only, 2 SS only, 3 both, 0 not wild */
 static unsigned char dxVerC[(NSPEC + 2)], dxVerOk;
 
+static const char *dxVerName(int m) {
+    static char b[48];
+    if (m == VALL) return "all versions";
+    b[0] = 0;
+    for (int i = 0; i != NVER; i++) if (m & (1 << i)) { size_t n = strlen(b); snprintf(b + n, sizeof b - n, "%s%s", n ? "/" : "", i == 0 ? VN1 : i == 1 ? VN2 : VN3); }
+    return b;
+}
 static int dxVersion(int sp) {
     if (sp < 0 || sp > NSPEC) return 0;
     if (!dxVerOk) {                                   /* one pass over mapEnc, then a table lookup */
-        for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp <= NSPEC) dxVerC[mapEnc[i].sp] |= mapEnc[i].vt & 3 ? (mapEnc[i].vt & 3) : 3;
+        for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp <= NSPEC) dxVerC[mapEnc[i].sp] |= (mapEnc[i].vt & VALL) ? (mapEnc[i].vt & VALL) : VALL;
         dxVerOk = 1;
     }
     return dxVerC[sp];
@@ -1323,11 +871,11 @@ static void dxBuildPg(void) {
                 const MapEnc *e = &mapEnc[i];
                 if (e->sp != dxSel) continue;
                 if (!any) { dxAdd(cCyan, 1, L->name, NULL); any = 1; }
-                int ver = e->vt & 3, tm = e->vt >> 2;
+                int ver = e->vt & VALL, tm = e->vt >> VBITS;
                 char x[80] = "";
                 if (tm != 7 && tm) snprintf(x, sizeof x, "%s%s%s", (tm & 1) ? "Morn " : "", (tm & 2) ? "Day " : "", (tm & 4) ? "Night " : "");
                 if (e->cond) { size_t n = strlen(x); snprintf(x + n, sizeof x - n, "%s", mapCondName[e->cond]); }
-                if (ver && ver != 3) { size_t n = strlen(x); snprintf(x + n, sizeof x - n, "%s%s only", n ? " " : "", ver == 1 ? "HG" : "SS"); }
+                if (ver && ver != VALL) { size_t n = strlen(x); snprintf(x + n, sizeof x - n, "%s%s only", n ? " " : "", dxVerName(ver)); }
                 char l[56], rt[40];
                 snprintf(l, sizeof l, "%s%s%s", e->area ? mapAreaName[e->area] : "", e->area ? ": " : "", mapMethodName[e->method]);
                 if (e->method >= 10) snprintf(rt, sizeof rt, e->lo == e->hi ? "Lv %d" : "Lv %d-%d", e->lo, e->hi);
@@ -1564,7 +1112,7 @@ static void dxMarksLoad(void) {
     FILE *f = fopen(DX_MARKS, "rb");
     if (!f) return;
     int v = fgetc(f);
-    if (v >= 0 && v <= 2) dxMyVer = v;
+    if (v >= 0 && v <= NVER) dxMyVer = v;
     if (fread(dxMark + 1, 1, NSPEC, f) != NSPEC) memset(dxMark, 0, sizeof dxMark);
     for (int i = 0; i != (NSPEC + 1); i++) dxMark[i] &= 3;
     fclose(f);
@@ -1590,8 +1138,8 @@ static int dxFiltCount(void) { return dxSave ? 29 : 24; }
 static int dxWildMine(int sp) {
     for (int i = 0; i != NUM_MAPENC; i++) {
         if (mapEnc[i].sp != sp) continue;
-        int v = mapEnc[i].vt & 3;
-        if (!dxMyVer || !v || v == dxMyVer) return 1;
+        int v = mapEnc[i].vt & VALL;
+        if (!dxMyVer || !v || (v & (1 << (dxMyVer - 1)))) return 1;
     }
     return 0;
 }
@@ -1608,8 +1156,8 @@ static int dxCatchNow(int sp) {
         for (int i = L->first; i != L->first + L->n; i++) {
             const MapEnc *e = &mapEnc[i];
             if (e->sp != sp || e->cond) continue;
-            int v = e->vt & 3, tm = e->vt >> 2;
-            if (dxMyVer && v && v != dxMyVer) continue;
+            int v = e->vt & VALL, tm = e->vt >> VBITS;
+            if (dxMyVer && v && !(v & (1 << (dxMyVer - 1)))) continue;
             if (tm && tm != 7 && !(tm & bit)) continue;
             if (e->method == 1 && !((jb >> 3) & 1)) continue;
             return 1;
@@ -1638,8 +1186,8 @@ static int dxPass(int sp) {
     const u8 *r = dxRec(sp);
     if (f <= 17) { int t = dxAtkTypes[f - 1]; return r[6] == t || r[7] == t; }
     switch (f) {
-        case 18: return dxVersion(sp) == 1;
-        case 19: return dxVersion(sp) == 2;
+        case 18: return DXEXC1(dxVersion(sp));
+        case 19: return DXEXC2(dxVersion(sp));
         case 20: return dxVersion(sp) != 0;
         case 21: return dxVersion(sp) == 0;
         case 22: return dxMark[sp] & 1;
@@ -1795,7 +1343,7 @@ static void dxBuildMenu(void) {
     dxAct = 14; dxAdd(cText, 0, "Move Dex", NULL);
     dxAct = 15; dxAdd(cText, 0, "Ability Dex", NULL);
     dxAct = 16; dxAdd(cText, 0, "Catch checklist", NULL);
-    dxAct = 17; dxAdd(cText, 0, "My game version", "%s", dxMyVer == 1 ? "Diamond" : dxMyVer == 2 ? "Pearl" : "not set");
+    dxAct = 17; dxAdd(cText, 0, "My game version", "%s", dxMyVer ? dxVerName(1 << (dxMyVer - 1)) : "not set");
     if (dxSave) {
         dxAct = 18; dxAdd(cGC, 0, "Completion", NULL);
         dxAct = 19; dxAdd(cGC, 0, "What can I catch now", NULL);
@@ -1906,7 +1454,7 @@ static void dxBuildChecklist(void) {
                 const MapEnc *e = &mapEnc[i];
                 if (e->sp != sp) continue;
                 if (hdr < 0) { hdr = dxN; dxAdd(cCyan, 1, L->name, NULL); }
-                char l[56]; snprintf(l, sizeof l, "%s%s", dexNameOf(sp), (e->vt & 3) == 1 ? " (HG)" : (e->vt & 3) == 2 ? " (SS)" : "");
+                char l[56]; snprintf(l, sizeof l, "%s%s", dexNameOf(sp), ((e->vt & VALL) && (e->vt & VALL) != VALL) ? dxVerName(e->vt & VALL) : "");
                 dxAct = 3; dxActId = sp;
                 dxAdd(cText, 0, l, "%s", mapMethodName[e->method]);
                 shown[sp] = 1;
@@ -2000,7 +1548,7 @@ static void dxBuildNeeded(void) {
                 int ne; const u8 *e = dxEvos(dxRec(pre), &ne);
                 for (int i = 0; i != ne; i++) { if (dxRd16(e) == sp) { int n = e[2]; memcpy(rt, e + 3, n < 39 ? (size_t)n : 39); rt[n < 39 ? n : 39] = 0; break; } e += 3 + e[2]; }
             } else if (c == 3 && pre) snprintf(rt, sizeof rt, "needs %s", dexNameOf(pre));
-            else if (c == 4) snprintf(rt, sizeof rt, "%s", dxVersion(sp) == 1 ? "Diamond only" : "Pearl only");
+            else if (c == 4) snprintf(rt, sizeof rt, "%s", dxVerName(dxVersion(sp)));
             else if (c >= 5) snprintf(rt, sizeof rt, "%s", dxHowLabel(sp));
             char l[56]; snprintf(l, sizeof l, "#%03d  %s", sp, dexNameOf(sp));
             dxAct = 3; dxActId = sp;
@@ -2141,8 +1689,9 @@ static void drawDexTop(void) {
     }
     if (dxMark[dxSel]) TR(392, 190, 0.42f, cGold, "%s%s", (dxMark[dxSel] & 1) ? "WANT " : "", (dxMark[dxSel] & 2) ? "TEAM" : "");
     int v = dxVersion(dxSel);
-    if (v == 1) TF(8, 210, 0.42f, 250, cRed, "Diamond exclusive");
-    else if (v == 2) TF(8, 210, 0.42f, 250, cGC, "Pearl exclusive");
+    if (DXEXC1(v)) TF(8, 210, 0.42f, 250, cRed, "%s exclusive", VN1);
+    else if (DXEXC2(v)) TF(8, 210, 0.42f, 250, cGC, "%s exclusive", VN2);
+    else if (v && v != VALL) TF(8, 210, 0.42f, 250, cDim, "%s only", dxVerName(v));
     else if (v == 3) TF(8, 210, 0.4f, 250, cDim, "Wild in both versions");
     else TF(8, 210, 0.4f, 250, cDim, "Not found in the wild");
     TF(8, 224, 0.38f, 250, cGold, "How: %s", dxHowLabel(dxSel));
@@ -2273,7 +1822,7 @@ static void dxMenuCmd(int c) {
         case 14: dxGo(1, 0); break;
         case 15: dxGo(3, 0); break;
         case 16: dxGo(7, 0); break;
-        case 17: dxMyVer = (dxMyVer + 1) % 3; dxMarksSave(); dxRebuildList(); dxListFix(); break;
+        case 17: dxMyVer = (dxMyVer + 1) % (NVER + 1); dxMarksSave(); dxRebuildList(); dxListFix(); break;
         case 18: dxGo(8, 0); break;
         case 19: dxApplyFilter(27); break;
         case 20: dxGo(9, 0); break;

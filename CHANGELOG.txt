@@ -1,0 +1,7 @@
+1.0.1
+- Removed the Pokewalker course code and unused variables (no more compiler warnings).
+- Version-exclusive Pokemon: wild data now covers Diamond, Pearl and Platinum separately (pokediamond tables), with Diamond/Pearl exclusive filters, per-row version tags and "My game version".
+- Added honey trees.
+
+1.0.0
+- First version: standalone Pokedex.
