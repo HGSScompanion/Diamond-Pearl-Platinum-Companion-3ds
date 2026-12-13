@@ -2469,15 +2469,219 @@ static void gameInput(u32 down, u32 rep) {
     }
 }
 
-#define HOME_ROWS 5
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Game save info", "Save data", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
+
+/* ------------------------------------------------------------------ Map data (trainers, items, hidden items, doors) */
+typedef struct { char l[56]; char r[40]; u32 col; short hdr, kind; int arg, x, z; } MRow;
+#define MR_MAX 700
+static MRow mr[MR_MAX];
+static int nmr = 0, mpOpen = 0, mpMap = -1, mpCur = 0, mpScr = 0, mpTrN = 0, mpTrDet = -1, mpOutOnly = 0, mpNM = 0, mpNS = 0;
+static unsigned char *mpBin = NULL;
+static const unsigned char *mpStr[1200], *mpMapP[600], *mpTrP[500];
+static int mpListN = 0, mpList[600], mpHist[8], mpHistN = 0;
+static const char *mpS(int i, char *o, size_t n) { const unsigned char *p = mpStr[i]; size_t l = p[0] < n - 1 ? p[0] : n - 1; memcpy(o, p + 1, l); o[l] = 0; return o; }
+static int mpLoad(void) {
+    if (mpBin) return 1;
+    FILE *f = fopen("romfs:/mapdata.bin", "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = (unsigned char *)malloc((size_t)n);
+    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || memcmp(b, "MPD1", 4) != 0) { fclose(f); free(b); return 0; }
+    fclose(f);
+    int ns = rd16(b + 4), nm = rd16(b + 6), nt = rd16(b + 8);
+    unsigned long sb = rd32(b + 10), tb = rd32(b + 14);
+    if (ns > 1200 || nm > 600 || nt > 500) { free(b); return 0; }
+    const unsigned char *p = b + 18;
+    for (int i = 0; i != ns; i++) { mpStr[i] = p; p += 1 + p[0]; }
+    const unsigned char *to = b + 18 + sb, *tbody = to + 4 * nt, *mo = tbody + tb, *mbody = mo + 4 * nm;
+    for (int i = 0; i != nt; i++) mpTrP[i] = tbody + rd32(to + 4 * i);
+    for (int i = 0; i != nm; i++) mpMapP[i] = mbody + rd32(mo + 4 * i);
+    mpBin = b; mpNM = nm; mpNS = ns; mpTrN = nt;
+    return 1;
+}
+static void mpMakeList(void) {
+    mpListN = 0;
+    for (int i = 0; i != mpNM; i++) if (!mpOutOnly || mpMapP[i][4]) mpList[mpListN++] = i;
+}
+static void mrAdd(u32 col, int hdr, int kind, int arg, int x, int z, const char *l, const char *fmt, ...) {
+    if (nmr >= MR_MAX) return;
+    MRow *r = &mr[nmr++];
+    snprintf(r->l, sizeof r->l, "%s", l); r->r[0] = 0;
+    if (fmt) { va_list ap; va_start(ap, fmt); vsnprintf(r->r, sizeof r->r, fmt, ap); va_end(ap); }
+    r->col = col; r->hdr = (short)hdr; r->kind = (short)kind; r->arg = arg; r->x = x; r->z = z;
+}
+static void mpBuildMap(void) {
+    nmr = 0;
+    const unsigned char *m = mpMapP[mpMap];
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8];
+    const unsigned char *p = m + 9;
+    char a[56], b[56];
+    if (nt) mrAdd(cGold, 1, 0, 0, 0, 0, "TRAINERS", "%d  (A: team)", nt);
+    for (int i = 0; i != nt; i++, p += 8) {
+        const unsigned char *t = mpTrP[rd16(p + 4)];
+        mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
+        char l[56]; snprintf(l, sizeof l, "%s %s", b, a);
+        mrAdd(cText, 0, 1, rd16(p + 4), rd16(p), rd16(p + 2), l, "%d Pokemon%s", t[5], t[4] ? " (double)" : "");
+    }
+    if (ni) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS ON THE GROUND", "%d", ni);
+    for (int i = 0; i != ni; i++, p += 8) {
+        unsigned id = rd16(p + 4);
+        mrAdd(cText, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
+    }
+    if (nh) mrAdd(cGold, 1, 0, 0, 0, 0, "HIDDEN ITEMS", "%d", nh);
+    for (int i = 0; i != nh; i++, p += 8) {
+        unsigned id = rd16(p + 4);
+        mrAdd(cCyan, 0, 3, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
+    }
+    if (nw) mrAdd(cGold, 1, 0, 0, 0, 0, "DOORS AND EXITS", "%d  (A: go there)", nw);
+    for (int i = 0; i != nw; i++, p += 8) {
+        int d = rd16(p + 4);
+        mpS(rd16(mpMapP[d]), a, sizeof a);
+        mrAdd(cText, 0, 4, d, rd16(p), rd16(p + 2), a, NULL);
+    }
+    if (!nmr) mrAdd(cDim, 0, 0, 0, 0, 0, "Nothing recorded here.", NULL);
+}
+static void mpBuildTrainer(void) {
+    nmr = 0;
+    const unsigned char *t = mpTrP[mpTrDet];
+    char a[56], b[56], l[56];
+    mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
+    snprintf(l, sizeof l, "%s %s", b, a);
+    mrAdd(cGold, 1, 0, 0, 0, 0, l, "%s", t[4] ? "Double battle" : "Single battle");
+    for (int i = 0; i != t[5]; i++) {
+        const unsigned char *q = t + 6 + 14 * i;
+        int sp = rd16(q);
+        snprintf(l, sizeof l, "%s", sp >= 1 && sp <= NSPEC ? speciesNames[sp - 1] : "?");
+        mrAdd(cText, 0, 0, 0, 0, 0, l, "Lv %d%s%s", q[2], rd16(q + 4) && rd16(q + 4) <= 536 ? "  " : "", rd16(q + 4) && rd16(q + 4) <= 536 ? itemNames[rd16(q + 4)] : "");
+        char mv[56] = ""; int any = 0;
+        for (int k = 0; k != 4; k++) { int id = rd16(q + 6 + 2 * k); if (id > 0 && id <= NMOVE) { size_t n = strlen(mv); snprintf(mv + n, sizeof mv - n, "%s%s", any ? ", " : "", moveNames[id]); any = 1; } }
+        mrAdd(cDim, 0, 0, 0, 0, 0, any ? mv : "(moves by level)", NULL);
+    }
+}
+static void mpFix(void) {
+    if (mpMap < 0) { if (mpCur >= mpListN) mpCur = mpListN - 1; } else if (mpCur >= nmr) mpCur = nmr - 1;
+    if (mpCur < 0) mpCur = 0;
+    if (mpCur < mpScr) mpScr = mpCur;
+    if (mpCur >= mpScr + 10) mpScr = mpCur - 9;
+    if (mpScr < 0) mpScr = 0;
+}
+static void mpEnter(int map) { mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
+static void mpOpenIt(void) {
+    if (!mpLoad()) { statusMsg = "mapdata.bin is missing"; return; }
+    mpOpen = 1; mpMap = -1; mpHistN = 0; mpMakeList(); mpCur = mpScr = 0;
+}
+static void drawMapTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    char a[56];
+    if (mpMap < 0) {
+        T(8, 1, 0.7f, cText, "MAP DATA");
+        TR(392, 6, 0.4f, cDim, "%d maps%s", mpListN, mpOutOnly ? " (outdoors)" : "");
+        for (int i = 0; i != 10 && mpScr + i < mpListN; i++) {
+            int mi = mpList[mpScr + i]; const unsigned char *m = mpMapP[mi];
+            float y = 30.0f + i * 20;
+            if (mpScr + i == mpCur) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
+            TF(10, y, 0.45f, 250, cText, "%s", mpS(rd16(m), a, sizeof a));
+            TRF(392, y, 0.36f, 140, cDim, "T%d  I%d  H%d  D%d", m[4 + 1], m[6], m[7], m[8]);
+        }
+        return;
+    }
+    T(8, 1, 0.55f, cText, "%s", mpTrDet >= 0 ? "TEAM" : mpS(rd16(mpMapP[mpMap]), a, sizeof a));
+    for (int i = 0; i != 10 && mpScr + i < nmr; i++) {
+        const MRow *r = &mr[mpScr + i];
+        float y = 30.0f + i * 20;
+        if (mpScr + i == mpCur && r->kind) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
+        else if (r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cPanel);
+        TF(10, y, 0.45f, 270, r->col, "%s", r->l);
+        if (r->r[0]) TRF(392, y, 0.4f, 150, r->hdr ? cGold : cText, "%s", r->r);
+    }
+}
+static void drawMapBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, mpMap < 0 ? "MAPS" : "PLOT");
+    if (mpMap < 0) {
+        TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   L/R: jump 10");
+        TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors only / all");
+        TC(160, 104, 0.4f, cDim, "B: back");
+        TC(160, 150, 0.34f, cDim, "T trainers  I items  H hidden items  D doors");
+        TC(160, 170, 0.34f, cDim, "Platinum data (trainers and items can differ in D/P).");
+        return;
+    }
+    const unsigned char *m = mpMapP[mpMap];
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8];
+    const unsigned char *p = m + 9;
+    int x0 = 99999, x1 = -1, z0 = 99999, z1 = -1;
+    for (int i = 0; i != nt + ni + nh + nw; i++, p += 8) { int x = rd16(p), z = rd16(p + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    if (x1 < 0) { TC(160, 110, 0.4f, cDim, "No points on this map"); return; }
+    float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
+    float sc = 296.0f / w; if (200.0f / h < sc) sc = 200.0f / h; if (sc > 12.0f) sc = 12.0f; if (sc < 1.0f) sc = 1.0f;
+    float ox = 160.0f - w * sc / 2, oy = 130.0f - h * sc / 2;
+    C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
+    p = m + 9;
+    for (int i = 0; i != nt + ni + nh + nw; i++, p += 8) {
+        u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : cText;
+        float sz = sc < 4 ? 4.0f : sc;
+        C2D_DrawRectSolid(ox + (rd16(p) - x0) * sc + (sc - sz) / 2, oy + (rd16(p + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
+    }
+    if (mpCur < nmr && mr[mpCur].kind) {
+        float sz = (sc < 4 ? 4.0f : sc) + 6.0f;
+        float cx = ox + (mr[mpCur].x - x0) * sc + sc / 2, cy = oy + (mr[mpCur].z - z0) * sc + sc / 2;
+        C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
+        C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
+        C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
+    }
+    TC(160, 214, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door   B: back");
+}
+static void mapInput(u32 down, u32 rep) {
+    if (mpMap < 0) {
+        if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
+        if (rep & KEY_DOWN) mpCur++;
+        if (rep & KEY_UP) mpCur--;
+        if (rep & KEY_RIGHT) mpCur += 10;
+        if (rep & KEY_LEFT) mpCur -= 10;
+        if (down & KEY_R) mpCur += 10;
+        if (down & KEY_L) mpCur -= 10;
+        if (down & KEY_Y) { int cur = mpListN ? mpList[mpCur < mpListN ? mpCur : 0] : 0; mpOutOnly = !mpOutOnly; mpMakeList(); mpCur = 0; for (int i = 0; i != mpListN; i++) if (mpList[i] == cur) mpCur = i; mpScr = 0; }
+        if (mpCur < 0) mpCur = 0;
+        if (mpCur >= mpListN) mpCur = mpListN - 1;
+        mpFix();
+        if ((down & KEY_A) && mpListN) mpEnter(mpList[mpCur]);
+        if (down & KEY_TOUCH) {
+            touchPosition t; hidTouchRead(&t);
+            (void)t;
+        }
+        return;
+    }
+    if (down & KEY_B) {
+        if (mpTrDet >= 0) { mpTrDet = -1; mpBuildMap(); mpCur = 0; mpScr = 0; mpFix(); }
+        else if (mpHistN) { int back = mpHist[--mpHistN]; mpEnter(back); }
+        else { mpMap = -1; mpFix(); }
+        return;
+    }
+    if (rep & KEY_DOWN) mpCur++;
+    if (rep & KEY_UP) mpCur--;
+    if (rep & KEY_RIGHT) mpCur += 10;
+    if (rep & KEY_LEFT) mpCur -= 10;
+    if (mpCur < 0) mpCur = 0;
+    if (mpCur >= nmr) mpCur = nmr - 1;
+    mpFix();
+    if (mpTrDet < 0 && (down & KEY_A) && mpCur < nmr) {
+        MRow *r = &mr[mpCur];
+        if (r->kind == 1) { mpTrDet = r->arg; mpBuildTrainer(); mpCur = 0; mpScr = 0; mpFix(); }
+        else if (r->kind == 4) { if (mpHistN < 8) mpHist[mpHistN++] = mpMap; mpEnter(r->arg); }
+    }
+}
+
+#define HOME_ROWS 6
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Game save info", "Save data", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
-    else if (r == 1) { homeOpen = 0; gOpenInfo(); }
-    else if (r == 2) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 3) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 1) { mpOpenIt(); if (mpOpen) homeOpen = 0; }
+    else if (r == 2) { homeOpen = 0; gOpenInfo(); }
+    else if (r == 3) { saveOpen = 1; homeOpen = 0; }
+    else if (r == 4) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -2653,10 +2857,11 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);
+        else if (mpOpen) mapInput(down, rep);
         else if (gOpen) gameInput(down, rep);
         else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
@@ -2665,12 +2870,14 @@ int main(void) {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         if (firstOpen) drawFirstTop();
         else if (homeOpen) drawHomeTop();
+        else if (mpOpen) drawMapTop();
         else if (gOpen) drawGameTop();
         else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
         else drawDexTop();
         if (firstOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawFirstBottom(); }
         else if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
+        else if (mpOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawMapBottom(); }
         else if (gOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawGameBottom(); }
         else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }

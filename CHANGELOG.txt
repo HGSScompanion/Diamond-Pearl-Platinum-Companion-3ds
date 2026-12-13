@@ -1,3 +1,6 @@
+1.0.6
+- Map data: every map with trainers (with their Pokemon, moves and held items), items on the ground, hidden items and doors. Pick a map, then a row to see its spot on the plot; A on a trainer shows the team, A on a door goes to the map behind it. Platinum data.
+
 1.0.5
 - Sinnoh regional Pokedex: X on the list switches between the National Dex and the Sinnoh dex (210 Pokemon for Platinum, 151 for Diamond / Pearl, in the games' own order). The set follows your save's game (Save data > R).
 - Other Games page: where else to get each Pokemon (HeartGold/SoulSilver, Emerald, FireRed, LeafGreen, events) with levels and methods.
