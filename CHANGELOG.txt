@@ -1,3 +1,6 @@
+1.0.4
+- Pictures from the correct games: a Diamond / Pearl set (read from the Diamond cartridge image) and a Platinum set, front and back, normal and shiny, with male / female pictures where they differ. Save data > R switches the set; it follows the game of the save you import.
+
 1.0.3
 - Game save info: Trainer (name, IDs, money, play time, badges), Party, Boxes, Bag and Pokedex-from-save pages, with a Pokemon detail view (moves, nature, ability, held item, IVs, EVs, origin, sprite).
 

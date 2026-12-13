@@ -530,6 +530,17 @@ static const u8 *dxEggMoves(const u8 *r, int *n) { int a; const u8 *p = dxLvlMov
 
 static const u8 *dxEvos(const u8 *r, int *n) { int a, b; const u8 *p = dxEggMoves(r, &a); p += 2 * a; (void)b; *n = p[0]; return p + 1; }
 
+static int dxSprMask = 1;   /* sprite set: 1 Platinum, 2 Diamond / Pearl (slot byte 2 holds the games a picture belongs to) */
+static void dxSprIndex(void) {
+    memset(dxSlotFirst, 0, sizeof dxSlotFirst); memset(dxSlotN, 0, sizeof dxSlotN);
+    for (int i = 0; i != dxNSlots; i++) {
+        if (!(dxSprTab[i * 20 + 2] & dxSprMask)) continue;
+        int sp = dxSprTab[i * 20] | (dxSprTab[i * 20 + 1] << 8);
+        if (sp < 1 || sp > NSPEC) continue;
+        if (!dxSlotN[sp]) dxSlotFirst[sp] = (short)i;
+        dxSlotN[sp]++;
+    }
+}
 static int dxLoad(void) {
     if (dxBin) return 1;
     FILE *f = fopen(DEX_FILE, "rb");
@@ -553,7 +564,7 @@ static int dxLoad(void) {
             u8 *t = (u8 *)malloc((size_t)ns * 20);
             if (t && fread(t, 1, (size_t)ns * 20, f) == (size_t)ns * 20) {
                 dxSprTab = t; dxNSlots = ns;
-                for (int i = 0; i != ns; i++) { int sp = t[i * 20] | (t[i * 20 + 1] << 8); if (sp < 1 || sp > NSPEC) continue; if (!dxSlotN[sp]) dxSlotFirst[sp] = (short)i; dxSlotN[sp]++; }
+                dxSprIndex();
             } else free(t);
         }
         fclose(f);
@@ -2064,6 +2075,11 @@ static const char *statusMsg = "";
 static char syncMsg[96] = "";
 static int toastT = 0; static char toastA[48] = "", toastB[64] = "";
 
+static int sprPt = 1, sprFixed = 0;                                          /* picture set: 1 Platinum, 0 Diamond / Pearl */
+static void sprApply(void) {
+    dxSprMask = sprPt ? 1 : 2;
+    if (dxSprTab) { dxSprIndex(); dxFreeTex(); }
+}
 static int svNat(void) {
     if (!svGen) return 0;
     return svGen[svDexOff + (svGame ? 793 : 0x139)] != 0;
@@ -2106,6 +2122,7 @@ static void svKeep(int pt, const unsigned char *gen, const unsigned char *sto) {
     memcpy(svGen, gen, gGen[pt]);
     if (sto) { svSto = (unsigned char *)malloc(gSto[pt]); if (svSto) { memcpy(svSto, sto, gSto[pt]); svBoxOk = 1; } }
     svSetGame(pt);
+    sprPt = pt; sprFixed = 0; sprApply();
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(SV_FILE, "wb");
     if (!f) return;
@@ -2126,6 +2143,7 @@ static void svLoad(void) {
             if (hd[5]) { s = (unsigned char *)malloc(gSto[pt]); if (s && fread(s, 1, gSto[pt], f) != gSto[pt]) { free(s); s = NULL; } }
             svFreeAll();
             svGen = g; svSto = s; svBoxOk = s != NULL; svSetGame(pt);
+            if (!sprFixed) { sprPt = pt; sprApply(); }
             g = NULL;
         }
         free(g);
@@ -2202,6 +2220,8 @@ static void autoLoad(void) {
         return;
     }
     autoSync = fgetc(f) == '1';
+    int c2 = fgetc(f);
+    if (c2 == '0' || c2 == '1') { sprPt = c2 == '1'; sprFixed = 1; }
     fclose(f);
 }
 static void autoSave(void) {
@@ -2209,6 +2229,7 @@ static void autoSave(void) {
     FILE *f = fopen(AUTO_FILE, "wb");
     if (!f) return;
     fputc(autoSync ? '1' : '0', f);
+    if (sprFixed) fputc(sprPt ? '1' : '0', f);
     fclose(f);
 }
 static void startupSync(void) {
@@ -2514,21 +2535,23 @@ static void drawSaveTop(void) {
 static void drawSaveBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "SAVE DATA");
-    static const char *const lb[4] = { "A: Read cartridge", "X: Import SD file (import.sav)", "Y: Auto-import at launch", "L: My Pokedex (from the save)" };
-    for (int r = 0; r != 4; r++) {
-        float y = (float)(30 + r * 36);
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 31, cPanel);
-        if (r == 2) TF(18, y + 6, 0.45f, 284, cText, "%s: %s", lb[r], autoSync ? "ON" : "OFF");
-        else TF(18, y + 6, 0.45f, 284, svGen || r != 3 ? cText : cDim, "%s", lb[r]);
+    static const char *const lb[5] = { "A: Read cartridge", "X: Import SD file (import.sav)", "Y: Auto-import at launch", "L: My Pokedex (from the save)", "R: Pictures" };
+    for (int r = 0; r != 5; r++) {
+        float y = (float)(30 + r * 31);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 28, cPanel);
+        if (r == 4) TF(18, y + 5, 0.45f, 284, cText, "%s: %s", lb[r], sprPt ? "Platinum" : "Diamond / Pearl");
+        else if (r == 2) TF(18, y + 5, 0.45f, 284, cText, "%s: %s", lb[r], autoSync ? "ON" : "OFF");
+        else TF(18, y + 5, 0.45f, 284, svGen || r != 3 ? cText : cDim, "%s", lb[r]);
     }
-    if (statusMsg[0]) TF(10, 176, 0.4f, 300, cGold, "%s", statusMsg);
-    TC(160, 200, 0.34f, cDim, "This app never writes anything to your save.");
-    TC(160, 216, 0.34f, cDim, "B: back");
+    if (statusMsg[0]) TF(10, 188, 0.4f, 300, cGold, "%s", statusMsg);
+    TC(160, 205, 0.32f, cDim, "This app never writes anything to your save.");
+    TC(160, 220, 0.32f, cDim, "B: back");
 }
 static void saveAct(int r) {
     statusMsg = "";
     if (r == 0) syncCart();
     else if (r == 1) syncFile();
+    else if (r == 4) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); statusMsg = sprPt ? "Pictures: Platinum" : "Pictures: Diamond / Pearl"; }
     else if (r == 3) { if (svGen) { saveOpen = 0; dxOpen = 1; dxOpenSave(); } else statusMsg = "Read a save first"; }
     else { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
     if (svGen && statusMsg == syncMsg) { dxFromSave = 0; }
@@ -2539,9 +2562,10 @@ static void saveInput(u32 down) {
     if (down & KEY_X) saveAct(1);
     if (down & KEY_Y) saveAct(2);
     if (down & KEY_L) saveAct(3);
+    if (down & KEY_R) saveAct(4);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != 4; r++) if (t.py >= 30 + r * 36 && t.py < 61 + r * 36) saveAct(r);
+        for (int r = 0; r != 5; r++) if (t.py >= 30 + r * 31 && t.py < 58 + r * 31) saveAct(r);
     }
 }
 /* ----- first launch: ask once about auto-import ----- */
@@ -2616,6 +2640,7 @@ int main(void) {
     initColors();
     quitReq = 0; homeOpen = 1;
     autoLoad(); svLoad();
+    dxSprMask = sprPt ? 1 : 2;
     if (autoSync) startupSync();
     unusedKeep();
     while (aptMainLoop()) {
