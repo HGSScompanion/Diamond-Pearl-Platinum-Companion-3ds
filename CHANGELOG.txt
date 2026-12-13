@@ -1,3 +1,6 @@
+1.0.3
+- Game save info: Trainer (name, IDs, money, play time, badges), Party, Boxes, Bag and Pokedex-from-save pages, with a Pokemon detail view (moves, nature, ability, held item, IVs, EVs, origin, sprite).
+
 1.0.2
 - Save importing: reads the Diamond, Pearl or Platinum save from the cartridge in the slot (Save data > A), or from sdmc:/3ds/dppt_companion/import.sav (X).
 - Detects the game, checks both save copies and uses the newest valid one. Never writes to the save or the cartridge.

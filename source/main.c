@@ -2225,14 +2225,234 @@ static void startupSync(void) {
 }
 /* ------------------------------------------------------------------ HOME hub and main loop (Diamond, Pearl and Platinum Companion) */
 static int quitReq = 0;
-#define HOME_ROWS 4
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Save data", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
+
+/* ------------------------------------------------------------------ Game save info */
+#include "info_names.h"
+static int svCount(int off);
+#define IR_MAX 760
+typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
+static GRow gr[IR_MAX];
+static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
+#define GSECS 5
+static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "POKEDEX" };
+static const char *const gBadge[8] = { "Coal Badge", "Forest Badge", "Cobble Badge", "Fen Badge", "Relic Badge", "Mine Badge", "Icicle Badge", "Beacon Badge" };
+static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...) {
+    if (ngr >= IR_MAX) return;
+    GRow *r = &gr[ngr++];
+    snprintf(r->l, sizeof r->l, "%s", l);
+    r->r[0] = 0;
+    if (fmt) { va_list ap; va_start(ap, fmt); vsnprintf(r->r, sizeof r->r, fmt, ap); va_end(ap); }
+    r->col = col; r->hdr = (short)hdr; r->mon = (short)mon;
+}
+static void gNum(char *o, size_t n, unsigned long v) {
+    char t[24]; snprintf(t, sizeof t, "%lu", v);
+    size_t l = strlen(t), j = 0;
+    for (size_t i = 0; i != l && j + 2 < n; i++) { if (i && (l - i) % 3 == 0) o[j++] = ','; o[j++] = t[i]; }
+    o[j] = 0;
+}
+/* pocket layout of the Bag (items 165, key 50, TM/HM 100, mail 12, medicine 40, berries 64, balls 15, battle 30; 4 bytes each) */
+static const struct { const char *name; int n; } gPocket[8] = { { "ITEMS", 165 }, { "KEY ITEMS", 50 }, { "TMs & HMs", 100 }, { "MAIL", 12 },
+    { "MEDICINE", 40 }, { "BERRIES", 64 }, { "POKE BALLS", 15 }, { "BATTLE ITEMS", 30 } };
+static int bagValid(int off) {
+    if (off < 0x500 || off + 4 * 476 > (int)gGen[svGame] - FOOT) return 0;
+    int any = 0;
+    for (int i = 0; i != 476; i++) {
+        unsigned id = rd16(svGen + off + 4 * i), c = rd16(svGen + off + 4 * i + 2);
+        if (id > 467 || c > 999 || (id == 0) != (c == 0)) return 0;
+        any |= id != 0;
+    }
+    return any;
+}
+static int bagFind(void) {
+    int exp = svGame ? 0x630 : 0x624;
+    if (bagValid(exp)) return exp;
+    for (int d = 4; d <= 0x80; d += 4) { if (bagValid(exp + d)) return exp + d; if (bagValid(exp - d)) return exp - d; }
+    return -1;
+}
+static const unsigned char *gMonPtr(int code) {
+    if (code >= 0x100) { int b = (code - 0x100) / 30, sl = (code - 0x100) % 30; return svSto ? svSto + 4 + (b * 30 + sl) * 136 : NULL; }
+    return svGen + svPartyOff + 236 * (code - 1);
+}
+static int gMon(int code, Mon *m) { const unsigned char *p = gMonPtr(code); return p && pk4Decode(p, code < 0x100, m); }
+static void gMonName(const Mon *m, char *o, size_t n) {
+    if (m->egg) snprintf(o, n, "Egg");
+    else if (m->nick[0]) snprintf(o, n, "%s", m->nick);
+    else snprintf(o, n, "%s", speciesNames[m->species - 1]);
+}
+static void gBuildTrainer(void) {
+    const unsigned char *g = svGen; int t = svTrOff;
+    char nm[24], b[32];
+    g4text(g + t, 8, nm, sizeof nm);
+    gAdd(cGold, 1, 0, "TRAINER", NULL);
+    gAdd(cText, 0, 0, "Game", "%s", svGame ? "Platinum" : "Diamond / Pearl");
+    gAdd(cText, 0, 0, "Name", "%s", nm);
+    gAdd(cText, 0, 0, "Gender", "%s", g[t + 0x18] ? "Girl" : "Boy");
+    gAdd(cText, 0, 0, "Trainer ID", "%05u", rd16(g + t + 0x10));
+    gAdd(cText, 0, 0, "Secret ID", "%05u", rd16(g + t + 0x12));
+    gNum(b, sizeof b, rd32(g + t + 0x14));
+    gAdd(cText, 0, 0, "Money", "$%s", b);
+    gAdd(cText, 0, 0, "Play time", "%u:%02u:%02u", rd16(g + t + 0x22), g[t + 0x24], g[t + 0x25]);
+    int nb = 0; for (int i = 0; i != 8; i++) nb += (g[t + 0x1A] >> i) & 1;
+    gAdd(cGold, 1, 0, "GYM BADGES", "%d / 8", nb);
+    for (int i = 0; i != 8; i++) { int h = (g[t + 0x1A] >> i) & 1; gAdd(h ? cGC : cDim, 0, 0, gBadge[i], "%s", h ? "[x]" : "[ ]"); }
+    gAdd(cGold, 1, 0, "POKEDEX", NULL);
+    gAdd(cText, 0, 0, "Caught / seen", "%d / %d", svCount(4), svCount(0x44));
+    gAdd(svNat() ? cCyan : cDim, 0, 0, "National Dex", "%s", svNat() ? "unlocked" : "not yet");
+}
+static void gBuildParty(void) {
+    int n = svGen[svPartyOff - 4]; if (n > 6) n = 6;
+    gAdd(cGold, 1, 0, "PARTY", "%d Pokemon   (A: details)", n);
+    for (int i = 0; i != n; i++) {
+        Mon m; char nm[40], l[56];
+        if (!gMon(i + 1, &m)) { gAdd(cDim, 0, 0, "(unreadable)", NULL); continue; }
+        gMonName(&m, nm, sizeof nm);
+        snprintf(l, sizeof l, "%d. %s%s", i + 1, m.shiny ? "* " : "", nm);
+        if (m.egg) gAdd(cText, 0, i + 1, l, NULL);
+        else gAdd(cText, 0, i + 1, l, "Lv %d  HP %d/%d", m.level, m.hp, m.maxhp);
+    }
+}
+static void gBuildBoxes(void) {
+    if (!svBoxOk) { gAdd(cDim, 0, 0, "Boxes were not read from this save.", NULL); return; }
+    int total = 0;
+    for (int b = 0; b != 18; b++) {
+        int first = ngr, cnt = 0;
+        gAdd(cGold, 1, 0, "BOX", NULL);
+        for (int sl = 0; sl != 30; sl++) {
+            Mon m; char nm[40], l[56];
+            if (!gMon(0x100 + b * 30 + sl, &m)) continue;
+            gMonName(&m, nm, sizeof nm);
+            snprintf(l, sizeof l, "%02d  %s%s", sl + 1, m.shiny ? "* " : "", nm);
+            if (m.egg) gAdd(cText, 0, 0x100 + b * 30 + sl, l, NULL);
+            else gAdd(cText, 0, 0x100 + b * 30 + sl, l, "Lv %d", m.level);
+            cnt++;
+        }
+        snprintf(gr[first].l, sizeof gr[first].l, "BOX %d", b + 1);
+        snprintf(gr[first].r, sizeof gr[first].r, "%d / 30", cnt);
+        total += cnt;
+        if (!cnt) ngr = first;
+    }
+    (void)total;
+}
+static void gBuildBag(void) {
+    if (gBagOff < 0) gBagOff = bagFind();
+    if (gBagOff < 0) { gAdd(cDim, 0, 0, "Bag not found in this save.", NULL); return; }
+    int off = gBagOff;
+    for (int p = 0; p != 8; p++) {
+        int have = 0;
+        for (int i = 0; i != gPocket[p].n; i++) if (rd16(svGen + off + 4 * i)) have++;
+        gAdd(cGold, 1, 0, gPocket[p].name, "%d kinds", have);
+        for (int i = 0; i != gPocket[p].n; i++) {
+            unsigned id = rd16(svGen + off + 4 * i), c = rd16(svGen + off + 4 * i + 2);
+            if (id) gAdd(cText, 0, 0, id <= 536 ? itemNames[id] : "?", "x%u", c);
+        }
+        off += 4 * gPocket[p].n;
+    }
+}
+static void gBuildDetail(void) {
+    Mon m; char nm[40], b[48];
+    if (!gMon(gDet, &m)) { gAdd(cDim, 0, 0, "(unreadable)", NULL); return; }
+    gMonName(&m, nm, sizeof nm);
+    gAdd(cGold, 1, 0, nm, "%s", m.egg ? "" : speciesNames[m.species - 1]);
+    if (m.egg) { gAdd(cText, 0, 0, "An egg.", NULL); return; }
+    gAdd(cText, 0, 0, "Level", "%d", m.level);
+    gAdd(cText, 0, 0, "Nature", "%s", natureNames[m.nature]);
+    gAdd(cText, 0, 0, "Ability", "%s", m.ability > 0 && m.ability <= NABIL ? abilityNames[m.ability] : "?");
+    gAdd(cText, 0, 0, "Held item", "%s", m.item > 0 && m.item <= 536 ? itemNames[m.item] : "none");
+    gAdd(cText, 0, 0, "Gender", "%s", m.gender == 2 ? "none" : (m.gender ? "Female" : "Male"));
+    gAdd(cText, 0, 0, "Friendship", "%d", m.friendship);
+    gAdd(cText, 0, 0, "Shiny", "%s", m.shiny ? "yes" : "no");
+    gAdd(cGold, 1, 0, "MOVES", NULL);
+    for (int i = 0; i != 4; i++) if (m.moves[i] > 0 && m.moves[i] <= NMOVE) gAdd(cText, 0, 0, moveNames[m.moves[i]], NULL);
+    static const char *const st[6] = { "HP", "Atk", "Def", "Spe", "SpA", "SpD" };
+    /* stored order is HP, Atk, Def, Spe, SpA, SpD */
+    gAdd(cGold, 1, 0, "IVs", NULL);
+    snprintf(b, sizeof b, "%d/%d/%d", m.iv[0], m.iv[1], m.iv[2]); gAdd(cText, 0, 0, "HP / Atk / Def", "%s", b);
+    snprintf(b, sizeof b, "%d/%d/%d", m.iv[4], m.iv[5], m.iv[3]); gAdd(cText, 0, 0, "SpA / SpD / Spe", "%s", b);
+    gAdd(cGold, 1, 0, "EVs", NULL);
+    snprintf(b, sizeof b, "%d/%d/%d", m.ev[0], m.ev[1], m.ev[2]); gAdd(cText, 0, 0, "HP / Atk / Def", "%s", b);
+    snprintf(b, sizeof b, "%d/%d/%d", m.ev[4], m.ev[5], m.ev[3]); gAdd(cText, 0, 0, "SpA / SpD / Spe", "%s", b);
+    (void)st;
+    gAdd(cGold, 1, 0, "ORIGIN", NULL);
+    gAdd(cText, 0, 0, "Original trainer", "%s", m.ot);
+    gAdd(cText, 0, 0, "ID / Secret ID", "%05d / %05d", m.tid, m.sid);
+    gAdd(cText, 0, 0, "Met at level", "%d", m.metLv);
+}
+static void gBuild(void) {
+    ngr = 0;
+    if (!svGen) return;
+    if (gDet) gBuildDetail();
+    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; default: gBuildBag(); break; }
+    if (gCur >= ngr) gCur = ngr - 1;
+    if (gCur < 0) gCur = 0;
+    if (gCur < gScr) gScr = gCur;
+    if (gCur >= gScr + 10) gScr = gCur - 9;
+    if (gScr < 0) gScr = 0;
+}
+static int gOpen = 0;
+static void gOpenInfo(void) { gOpen = 1; gDet = 0; gCur = gScr = 0; gBagOff = -1; gBuild(); }
+static void drawGameTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    T(8, 1, 0.7f, cText, "%s", gDet ? "POKEMON" : gSecName[gSec]);
+    if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Save data first."); return; }
+    for (int i = 0; i != 10 && gScr + i < ngr; i++) {
+        const GRow *r = &gr[gScr + i];
+        float y = 30.0f + i * 20;
+        if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
+        else if (r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cPanel);
+        TF(10, y, 0.45f, 250, r->col, "%s", r->l);
+        if (r->r[0]) TRF(392, y, 0.42f, 190, r->hdr ? cGold : cText, "%s", r->r);
+    }
+}
+static void drawGameBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, "GAME SAVE INFO");
+    if (gDet) {
+        Mon m;
+        if (svGen && gMon(gDet, &m) && !m.egg && dxBin && dxSlotN[m.species]) {
+            dxBackView = 0; dxLoadSprite(dxSlotFirst[m.species]);
+            if (dxTexOk) dxDrawSprite(m.shiny ? 1 : 0, 100, 60, 1.5f);
+        }
+        TC(160, 216, 0.34f, cDim, "B: back");
+        return;
+    }
+    for (int r = 0; r != GSECS; r++) {
+        float y = (float)(30 + r * 36);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 31, r == gSec ? cCursor : cPanel);
+        TF(18, y + 6, 0.5f, 284, cText, "%s", gSecName[r]);
+    }
+    TC(160, 216, 0.34f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
+}
+static void gSelect(int sec) {
+    if (sec == 4) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
+    gSec = sec; gCur = gScr = 0; gBuild();
+}
+static void gameInput(u32 down, u32 rep) {
+    if (gDet) { if (down & KEY_B) { gDet = 0; gBuild(); } return; }
+    if (down & KEY_B) { gOpen = 0; homeOpen = 1; return; }
+    if (down & KEY_R) gSelect((gSec + 1) % GSECS);
+    if (down & KEY_L) gSelect((gSec + GSECS - 1) % GSECS);
+    if (rep & KEY_DOWN) { gCur = gCur + 1 < ngr ? gCur + 1 : gCur; gBuild(); }
+    if (rep & KEY_UP) { gCur = gCur > 0 ? gCur - 1 : 0; gBuild(); }
+    if (rep & KEY_RIGHT) { gCur = gCur + 10 < ngr ? gCur + 10 : ngr - 1; gBuild(); }
+    if (rep & KEY_LEFT) { gCur = gCur >= 10 ? gCur - 10 : 0; gBuild(); }
+    if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
+    if (down & KEY_TOUCH) {
+        touchPosition t; hidTouchRead(&t);
+        for (int r = 0; r != GSECS; r++) if (t.py >= 30 + r * 36 && t.py < 61 + r * 36) gSelect(r);
+    }
+}
+
+#define HOME_ROWS 5
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Game save info", "Save data", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
-    else if (r == 1) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 2) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 1) { homeOpen = 0; gOpenInfo(); }
+    else if (r == 2) { saveOpen = 1; homeOpen = 0; }
+    else if (r == 3) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -2404,10 +2624,11 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);
+        else if (gOpen) gameInput(down, rep);
         else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
         else if (dxOpen) dexInput(down, rep);
@@ -2415,11 +2636,13 @@ int main(void) {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         if (firstOpen) drawFirstTop();
         else if (homeOpen) drawHomeTop();
+        else if (gOpen) drawGameTop();
         else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
         else drawDexTop();
         if (firstOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawFirstBottom(); }
         else if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
+        else if (gOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawGameBottom(); }
         else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
         else { C2D_TargetClear(botT, cBg2); C2D_SceneBegin(botT); curScrW = 320; drawDexBottom(); }
