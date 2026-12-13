@@ -2472,13 +2472,16 @@ static void gameInput(u32 down, u32 rep) {
 
 /* ------------------------------------------------------------------ Map data (trainers, items, hidden items, doors) */
 typedef struct { char l[56]; char r[40]; u32 col; short hdr, kind; int arg, x, z; } MRow;
-#define MR_MAX 700
+#define MR_MAX 900
 static MRow mr[MR_MAX];
-static int nmr = 0, mpOpen = 0, mpMap = -1, mpCur = 0, mpScr = 0, mpTrN = 0, mpTrDet = -1, mpOutOnly = 0, mpNM = 0, mpNS = 0;
+static int mpPer = -1, nmr = 0, mpOpen = 0, mpMap = -1, mpCur = 0, mpScr = 0, mpTrN = 0, mpTrDet = -1, mpOutOnly = 0, mpNM = 0, mpNS = 0;
 static unsigned char *mpBin = NULL;
-static const unsigned char *mpStr[1200], *mpMapP[600], *mpTrP[500];
+#define MP_NSTR 6000
+static const unsigned char *mpStr[MP_NSTR], *mpMapP[600], *mpTrP[500];
 static int mpListN = 0, mpList[600], mpHist[8], mpHistN = 0;
-static const char *mpS(int i, char *o, size_t n) { const unsigned char *p = mpStr[i]; size_t l = p[0] < n - 1 ? p[0] : n - 1; memcpy(o, p + 1, l); o[l] = 0; return o; }
+static const char *mpS(int i, char *o, size_t n) { const unsigned char *p = mpStr[i]; size_t l = rd16(p) < n - 1 ? rd16(p) : n - 1; memcpy(o, p + 2, l); o[l] = 0; return o; }
+static const unsigned char *mpShopP[40];
+static int mpShopN = 0;
 static int mpLoad(void) {
     if (mpBin) return 1;
     FILE *f = fopen("romfs:/mapdata.bin", "rb");
@@ -2487,15 +2490,17 @@ static int mpLoad(void) {
     unsigned char *b = (unsigned char *)malloc((size_t)n);
     if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || memcmp(b, "MPD1", 4) != 0) { fclose(f); free(b); return 0; }
     fclose(f);
-    int ns = rd16(b + 4), nm = rd16(b + 6), nt = rd16(b + 8);
-    unsigned long sb = rd32(b + 10), tb = rd32(b + 14);
-    if (ns > 1200 || nm > 600 || nt > 500) { free(b); return 0; }
-    const unsigned char *p = b + 18;
-    for (int i = 0; i != ns; i++) { mpStr[i] = p; p += 1 + p[0]; }
-    const unsigned char *to = b + 18 + sb, *tbody = to + 4 * nt, *mo = tbody + tb, *mbody = mo + 4 * nm;
+    int ns = rd16(b + 4), nm = rd16(b + 6), nt = rd16(b + 8), nsh = rd16(b + 10);
+    unsigned long sb = rd32(b + 12), tb = rd32(b + 16), shb = rd32(b + 20);
+    if (ns > MP_NSTR || nm > 600 || nt > 500 || nsh > 40) { free(b); return 0; }
+    const unsigned char *p = b + 24;
+    for (int i = 0; i != ns; i++) { mpStr[i] = p; p += 2 + rd16(p); }
+    p = b + 24 + sb;
+    for (int i = 0; i != nsh; i++) { mpShopP[i] = p; p += 3 + 3 * p[2]; }
+    const unsigned char *to = b + 24 + sb + shb, *tbody = to + 4 * nt, *mo = tbody + tb, *mbody = mo + 4 * nm;
     for (int i = 0; i != nt; i++) mpTrP[i] = tbody + rd32(to + 4 * i);
     for (int i = 0; i != nm; i++) mpMapP[i] = mbody + rd32(mo + 4 * i);
-    mpBin = b; mpNM = nm; mpNS = ns; mpTrN = nt;
+    mpBin = b; mpNM = nm; mpNS = ns; mpTrN = nt; mpShopN = nsh;
     return 1;
 }
 static void mpMakeList(void) {
@@ -2510,10 +2515,10 @@ static void mrAdd(u32 col, int hdr, int kind, int arg, int x, int z, const char 
     r->col = col; r->hdr = (short)hdr; r->kind = (short)kind; r->arg = arg; r->x = x; r->z = z;
 }
 static void mpBuildMap(void) {
-    nmr = 0;
+    nmr = 0; mpPer = -1;
     const unsigned char *m = mpMapP[mpMap];
-    int nt = m[5], ni = m[6], nh = m[7], nw = m[8];
-    const unsigned char *p = m + 9;
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9);
+    const unsigned char *p = m + 11;
     char a[56], b[56];
     if (nt) mrAdd(cGold, 1, 0, 0, 0, 0, "TRAINERS", "%d  (A: team)", nt);
     for (int i = 0; i != nt; i++, p += 8) {
@@ -2538,10 +2543,60 @@ static void mpBuildMap(void) {
         mpS(rd16(mpMapP[d]), a, sizeof a);
         mrAdd(cText, 0, 4, d, rd16(p), rd16(p + 2), a, NULL);
     }
+    if (np) mrAdd(cGold, 1, 0, 0, 0, 0, "PEOPLE, SIGNS AND EVENTS", "%d  (A: read)", np);
+    for (int i = 0; i != np; i++, p += 24) {
+        char sm[40] = "";
+        int fl = p[6];
+        if (fl & 1) snprintf(sm, sizeof sm, "gives %s", rd16(p + 14) <= 536 ? itemNames[rd16(p + 14)] : "?");
+        else if (fl & 2) snprintf(sm, sizeof sm, "gives a Pokemon");
+        else if (fl & 4) snprintf(sm, sizeof sm, "wild battle");
+        else if (fl & 8) snprintf(sm, sizeof sm, "shop");
+        else if (fl & 16) snprintf(sm, sizeof sm, "battle");
+        mrAdd(cText, 0, 5, i, rd16(p), rd16(p + 2), mpS(rd16(p + 4), a, sizeof a), sm[0] ? "%s" : NULL, sm);
+    }
     if (!nmr) mrAdd(cDim, 0, 0, 0, 0, 0, "Nothing recorded here.", NULL);
 }
-static void mpBuildTrainer(void) {
+static void mrWrap(u32 col, const char *t) {
+    size_t n = strlen(t);
+    while (n && nmr < MR_MAX) {
+        size_t k = n > 62 ? 62 : n;
+        if (k < n) { size_t j = k; while (j > 30 && t[j] != ' ') j--; if (j > 30) k = j; }
+        char l[72]; memcpy(l, t, k); l[k] = 0;
+        mrAdd(col, 0, 0, 0, 0, 0, l, NULL);
+        t += k; n -= k; while (n && *t == ' ') { t++; n--; }
+    }
+}
+static void mpBuildPerson(int idx) {
     nmr = 0;
+    const unsigned char *m = mpMapP[mpMap];
+    int base = 11 + 8 * (m[5] + m[6] + m[7] + m[8]);
+    const unsigned char *p = m + base + 24 * idx;
+    char a[56], big[400];
+    int fl = p[6];
+    mrAdd(cGold, 1, 0, 0, rd16(p), rd16(p + 2), mpS(rd16(p + 4), a, sizeof a), NULL);
+    if (fl & 1) mrAdd(cCyan, 0, 0, 0, 0, 0, "Gives", "%s%s", rd16(p + 14) <= 536 ? itemNames[rd16(p + 14)] : "?", p[16] > 1 ? " x" : "");
+    if (fl & 2) { int sp = rd16(p + 18); mrAdd(cCyan, 0, 0, 0, 0, 0, "Gives a Pokemon", "%s Lv %d", sp >= 1 && sp <= NSPEC ? speciesNames[sp - 1] : "?", p[20]); }
+    if (fl & 4) { int sp = rd16(p + 18); mrAdd(cRed, 0, 0, 0, 0, 0, "Wild Pokemon battle", "%s Lv %d", sp >= 1 && sp <= NSPEC ? speciesNames[sp - 1] : "?", p[20]); }
+    if (fl & 16) {
+        int tid = rd16(p + 22);
+        if (tid < mpTrN) { const unsigned char *t = mpTrP[tid]; char b2[56]; mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b2, sizeof b2); char l[56]; snprintf(l, sizeof l, "%s %s", b2, a); mrAdd(cRed, 0, 1, tid, 0, 0, l, "%d Pokemon", t[5]); }
+    }
+    if (fl & 8) {
+        int sh = p[17] - 1;
+        if (sh >= 0 && sh < mpShopN) {
+            const unsigned char *q = mpShopP[sh];
+            mrAdd(cGold, 1, 0, 0, 0, 0, "SHOP", "%s", mpS(rd16(q), a, sizeof a));
+            for (int i = 0; i != q[2]; i++) { unsigned id = rd16(q + 3 + 3 * i); mrAdd(cText, 0, 0, 0, 0, 0, id <= 536 ? itemNames[id] : "?", q[5 + 3 * i] ? "after %d badges" : NULL, q[5 + 3 * i]); }
+        }
+    }
+    for (int i = 0; i != p[7]; i++) {
+        mrAdd(cGold, 1, 0, 0, 0, 0, i ? "..." : "SAYS", NULL);
+        mpS(rd16(p + 8 + 2 * i), big, sizeof big);
+        mrWrap(cText, big);
+    }
+}
+static void mpBuildTrainer(void) {
+    nmr = 0; mpPer = -1;
     const unsigned char *t = mpTrP[mpTrDet];
     char a[56], b[56], l[56];
     mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
@@ -2608,29 +2663,31 @@ static void drawMapBottom(void) {
         return;
     }
     const unsigned char *m = mpMapP[mpMap];
-    int nt = m[5], ni = m[6], nh = m[7], nw = m[8];
-    const unsigned char *p = m + 9;
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9), n8 = nt + ni + nh + nw;
+    const unsigned char *p = m + 11, *pp = m + 11 + 8 * n8;
     int x0 = 99999, x1 = -1, z0 = 99999, z1 = -1;
-    for (int i = 0; i != nt + ni + nh + nw; i++, p += 8) { int x = rd16(p), z = rd16(p + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    for (int i = 0; i != n8 + np; i++) { const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8); int x = rd16(q), z = rd16(q + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     if (x1 < 0) { TC(160, 110, 0.4f, cDim, "No points on this map"); return; }
     float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
     float sc = 296.0f / w; if (200.0f / h < sc) sc = 200.0f / h; if (sc > 12.0f) sc = 12.0f; if (sc < 1.0f) sc = 1.0f;
     float ox = 160.0f - w * sc / 2, oy = 130.0f - h * sc / 2;
     C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
-    p = m + 9;
-    for (int i = 0; i != nt + ni + nh + nw; i++, p += 8) {
-        u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : cText;
+    for (int i = 0; i != n8 + np; i++) {
+        const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
+        u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
         float sz = sc < 4 ? 4.0f : sc;
-        C2D_DrawRectSolid(ox + (rd16(p) - x0) * sc + (sc - sz) / 2, oy + (rd16(p + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
+        C2D_DrawRectSolid(ox + (rd16(q) - x0) * sc + (sc - sz) / 2, oy + (rd16(q + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
     }
-    if (mpCur < nmr && mr[mpCur].kind) {
+    if (mpCur < nmr && (mr[mpCur].kind || mpPer >= 0)) {
         float sz = (sc < 4 ? 4.0f : sc) + 6.0f;
         float cx = ox + (mr[mpCur].x - x0) * sc + sc / 2, cy = oy + (mr[mpCur].z - z0) * sc + sc / 2;
-        C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
-        C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
-        C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
+        if (mr[mpCur].x || mr[mpCur].z) {
+            C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
+            C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
+            C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
+        }
     }
-    TC(160, 214, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door   B: back");
+    TC(160, 214, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door  green person");
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpMap < 0) {
@@ -2653,7 +2710,8 @@ static void mapInput(u32 down, u32 rep) {
         return;
     }
     if (down & KEY_B) {
-        if (mpTrDet >= 0) { mpTrDet = -1; mpBuildMap(); mpCur = 0; mpScr = 0; mpFix(); }
+        if (mpTrDet >= 0) { int per = mpPer; mpTrDet = -1; if (per >= 0) { mpBuildPerson(per); mpPer = per; } else mpBuildMap(); mpCur = 0; mpScr = 0; mpFix(); }
+        else if (mpPer >= 0) { mpBuildMap(); mpCur = 0; mpScr = 0; mpFix(); }
         else if (mpHistN) { int back = mpHist[--mpHistN]; mpEnter(back); }
         else { mpMap = -1; mpFix(); }
         return;
@@ -2667,7 +2725,8 @@ static void mapInput(u32 down, u32 rep) {
     mpFix();
     if (mpTrDet < 0 && (down & KEY_A) && mpCur < nmr) {
         MRow *r = &mr[mpCur];
-        if (r->kind == 1) { mpTrDet = r->arg; mpBuildTrainer(); mpCur = 0; mpScr = 0; mpFix(); }
+        if (r->kind == 5) { int per = r->arg; mpBuildPerson(per); mpPer = per; mpCur = 0; mpScr = 0; mpFix(); }
+        else if (r->kind == 1) { int per = mpPer; mpTrDet = r->arg; mpBuildTrainer(); mpPer = per; mpCur = 0; mpScr = 0; mpFix(); }
         else if (r->kind == 4) { if (mpHistN < 8) mpHist[mpHistN++] = mpMap; mpEnter(r->arg); }
     }
 }

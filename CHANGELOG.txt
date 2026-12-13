@@ -1,3 +1,6 @@
+1.0.7
+- Map data: people, signs and events per map. A shows what they say, the item or Pokemon they give, wild battles from scripts (legendaries), battles from scripts (gym leaders, rivals, bosses) with teams, and shop stock (Poke Mart stock by badges, department stores and specialty shops).
+
 1.0.6
 - Map data: every map with trainers (with their Pokemon, moves and held items), items on the ground, hidden items and doors. Pick a map, then a row to see its spot on the plot; A on a trainer shows the team, A on a door goes to the map behind it. Platinum data.
 
