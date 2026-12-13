@@ -2812,39 +2812,51 @@ static const WStep wStep[] = {
 /* 0 Start */
 { "Choose your first Pokemon", "Turtwig, Chimchar or Piplup, taken from the briefcase early in the game with Barry nearby.", 0 },
 { "Visit Professor Rowan in Sandgem Town", "Rowan's lab gives you the Pokedex and the Poke Radar.", 0 },
+{ "Get the Guidebook from your mom", "Your mom gives you a Guidebook in the Twinleaf Town house.", 0 },
 { "Reach Jubilife City", "Buy Poke Balls and Potions. The Trainers' School is here.", 0 },
 { "Get the Town Map", "Barry gives you the Town Map at the Trainers' School in Jubilife City.", 0 },
 { "Get the Old Rod", "A Fisherman in the Route 218 gate house next to Jubilife gives you the Old Rod.", 0 },
+{ "Get the Good Rod", "A Fisherman on Route 209 gives you the Good Rod.", 0 },
 /* 1 Oreburgh */
 { "Get HM06 Rock Smash", "A Hiker in the Oreburgh Gate gives you HM06 Rock Smash on the way to Oreburgh City.", 0 },
 { "Reach Oreburgh City", "Heal at the Pokemon Center. The Gym is a rock gym.", 0 },
+{ "Collect the free Balls", "Several houses in Oreburgh City give away Poke Balls: Great Ball, Heal Ball and Dusk Ball. A Worker outside gives a Super Potion.", 0 },
 { "Beat Roark: Coal Badge", "Rock gym. Water, Grass, Fighting, Ground and Steel moves work well. Roark gives you TM76 Stealth Rock. See Map data for his team.", 1 },
 /* 2 Eterna */
 { "Get the Sprayduck", "A Lass in the Flower Shop in Floaroma Town gives you the Sprayduck for watering berries.", 0 },
 { "Pass Floaroma Town", "Floaroma Meadow holds the Pokeball Works Key. Team Galactic is active at the Valley Windworks and the Works.", 0 },
 { "Get the Bicycle", "The Cycle Shop in Eterna City gives you a Bicycle for free.", 0 },
+{ "Get HM01 Cut from Cynthia", "Cynthia gives you HM01 Cut in Eterna City once you have the Pokedex. Cut also lets you remove the small trees.", 0 },
 { "Get the Explorer Kit", "A man in Eterna City's Underground house gives you the Explorer Kit.", 0 },
 { "Beat Gardenia: Forest Badge", "Grass gym in Eterna City. Fire, Flying, Bug, Poison and Ice moves work well. Gardenia gives you TM86 Grass Knot.", 2 },
 /* 3 Hearthome */
 { "Reach Hearthome City", "The Contest Hall, a Poke Mart and the Gym are here.", 0 },
+{ "Get the Exp. Share", "A Scientist at the north gate of Route 206 Cycling Road gives you the Exp. Share.", 0 },
+{ "Get the Poffin Case", "A Gentleman at the Pokemon Fan Club in Hearthome City gives you the Poffin Case.", 0 },
+{ "Get an Eevee", "A Battle Girl in a Hearthome City house gives you a level 20 Eevee.", 0 },
 { "Beat Fantina: Relic Badge", "Ghost gym. Ghost and Dark moves work well. Fantina gives you TM65 Shadow Claw.", 5 },
 /* 4 Veilstone */
 { "Get the Coin Case", "A Clown in a house in the south east of Veilstone City gives you the Coin Case.", 0 },
 { "Visit the Veilstone Department Store", "Six floors including TM shop. Galactic's headquarters is in the same city.", 0 },
+{ "Get a Porygon", "A Pokefan in the north east house in Veilstone City gives you a level 25 Porygon.", 0 },
 { "Beat Maylene: Cobble Badge", "Fighting gym. Flying and Psychic moves work well. Maylene gives you TM60 Drain Punch.", 3 },
 /* 5 Pastoria */
 { "Reach Pastoria City", "The Great Marsh, a Poke Mart and the Gym are here.", 0 },
+{ "Collect the Macho Brace and Red Scarf", "Two houses in Pastoria City give you the Macho Brace and the Red Scarf.", 0 },
 { "Get HM03 Surf", "The elder at Celestic Town cave gives you HM03 Surf.", 0 },
 { "Get the Super Rod", "A Fisherman in the Fight Area gives you the Super Rod.", 0 },
 { "Beat Crasher Wake: Fen Badge", "Water gym. Grass and Electric moves work well. Wake gives you TM55 Brine.", 4 },
 /* 6 Canalave */
 { "Get HM04 Strength", "Riley gives you HM04 Strength in Iron Island.", 0 },
+{ "Get the Metal Coat", "Byron's house on Iron Island gives you a Metal Coat.", 0 },
 { "Reach Canalave City", "Canalave has a library and a harbor. The Gym is a steel gym.", 0 },
 { "Beat Byron: Mine Badge", "Steel gym. Fire, Fighting and Ground moves work well. Byron gives you TM91 Flash Cannon.", 6 },
+{ "Get the Master Ball", "Cyrus hands you the Master Ball on the fourth floor of the Galactic HQ in Veilstone City at the end of that story. Save it for a legendary.", 0 },
 /* 7 Snowpoint */
 { "Beat Candice: Icicle Badge", "Ice gym in Snowpoint City. Fire, Fighting, Rock and Steel moves work well. Candice gives you TM72 Avalanche.", 7 },
 /* 8 Sunyshore */
 { "Reach Sunyshore City", "A Poke Mart, the market and the Gym are here.", 0 },
+{ "Get HM07 Waterfall", "A person in Sunyshore City gives you HM07 Waterfall.", 0 },
 { "Beat Volkner: Beacon Badge", "Electric gym. Ground moves work well. Volkner gives you TM57 Charge Beam.", 8 },
 /* 9 Elite Four */
 { "Pass Victory Road", "Victory Road needs more than one HM. Check the Item finder in Map data for where the HMs lie.", 0 },
@@ -2853,20 +2865,22 @@ static const WStep wStep[] = {
 { "Beat the Champion Cynthia", "After the battle you enter the Hall of Fame.", 0 },
 /* 10 After */
 { "Complete the Pokedex of Sinnoh", "Use the Pokedex page: it shows what you still need and where to find it.", 0 },
+{ "Catch the lake guardians", "Uxie, Mesprit and Azelf wait in Acuity Cavern, Valor Cavern and the third lake cavern (all level 50).", 0 },
+{ "Meet Giratina", "Giratina (Altered, level 47) is in the Turnback Cave Giratina room. Rotom, Heatran (level 50, Stark Mountain), Regigigas (Snowpoint Temple) and Darkrai (Newmoon Island) are other postgame targets.", 0 },
 { "Explore the postgame", "The Battle Zone and the legendary Pokemon become available after the Hall of Fame.", 0 },
 };
 static const WChap wChap[] = {
-    { "1 Twinleaf to Jubilife", 0, 5 },
-    { "2 Oreburgh City", 5, 3 },
-    { "3 Floaroma and Eterna", 8, 5 },
-    { "4 Hearthome City", 13, 2 },
-    { "5 Veilstone City", 15, 3 },
-    { "6 Pastoria City", 18, 4 },
-    { "7 Canalave City", 22, 3 },
-    { "8 Snowpoint City", 25, 1 },
-    { "9 Sunyshore City", 26, 2 },
-    { "10 Elite Four", 28, 4 },
-    { "11 After the story", 32, 2 },
+    { "1 Twinleaf to Jubilife", 0, 7 },
+    { "2 Oreburgh City", 7, 4 },
+    { "3 Floaroma and Eterna", 11, 6 },
+    { "4 Hearthome City", 17, 5 },
+    { "5 Veilstone City", 22, 4 },
+    { "6 Pastoria City", 26, 5 },
+    { "7 Canalave City", 31, 5 },
+    { "8 Snowpoint City", 36, 1 },
+    { "9 Sunyshore City", 37, 3 },
+    { "10 Elite Four", 40, 4 },
+    { "11 After the story", 44, 4 },
 };
 #define W_NSTEPS ((int)(sizeof wStep / sizeof wStep[0]))
 #define W_NCHAP ((int)(sizeof wChap / sizeof wChap[0]))

@@ -1,3 +1,6 @@
+1.0.11
+- Walkthrough: 48 steps. Added Cut, Waterfall, rods, Poffin Case, Exp. Share, Eevee, Porygon, Metal Coat, Master Ball and postgame legendaries, all taken from the game data.
+
 1.0.10
 - New Walkthrough on HOME: 11 chapters from Twinleaf to the Champion with next-step hint, per-step ticks (saved on the SD card) and gym badge steps that tick themselves from your save. HOME now scrolls.
 
