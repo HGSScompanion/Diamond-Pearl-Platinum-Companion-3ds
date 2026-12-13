@@ -14,3 +14,4 @@
 #define VN3 "Platinum"
 #define DXEXC1(u) (((u) & 1) && !((u) & 2))
 #define DXEXC2(u) (((u) & 2) && !((u) & 1))
+#include "regdex.h"

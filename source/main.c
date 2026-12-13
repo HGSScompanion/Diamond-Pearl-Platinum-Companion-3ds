@@ -1028,16 +1028,16 @@ static const u8 *dxObtBody = NULL, *dxObtOff = NULL;
 
 static int dxObtN = 0, dxSortMode = 0;
 
-static const char *const dxGameName[5] = { "Platinum", "Emerald", "FireRed", "LeafGreen", "Event" };
+static const char *const dxGameName[5] = { "HeartGold / SoulSilver", "Emerald", "FireRed", "LeafGreen", "Event" };
 
-static const char *const dxGameShort[5] = { "Pt", "E", "FR", "LG", "Ev" };
+static const char *const dxGameShort[5] = { "HGSS", "E", "FR", "LG", "Ev" };
 
-static const char *const dxObtMeth[14] = { "Grass", "Grass (day)", "Grass (night)", "Swarm", "PokeRadar", "Surf", "Old Rod", "Good Rod", "Super Rod", "Rock Smash", "Honey Tree", "Trophy Garden", "Great Marsh", "" };
+static const char *const dxObtMeth[31] = { "Grass", "Grass (day)", "Grass (night)", "Swarm", "PokeRadar", "Surf", "Old Rod", "Good Rod", "Super Rod", "Rock Smash", "Honey Tree", "Trophy Garden", "Great Marsh", "", "Grass / cave", "Surfing", "Old Rod", "Good Rod", "Super Rod", "Rock Smash", "Headbutt (common)", "Headbutt (rare)", "Headbutt (secret)", "Roaming", "Poke Flute", "Squirt Bottle", "Static", "Gift", "Gift egg", "Trade", "Ranger" };
 
 static int dxEntryEffort(int g, int m) {
-    static const unsigned char mc[14] = { 0, 1, 1, 3, 3, 1, 2, 2, 2, 2, 3, 3, 2, 2 };
+    static const unsigned char mc[31] = { 0, 1, 1, 3, 3, 1, 2, 2, 2, 2, 3, 3, 2, 2, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 1, 2, 3, 3 };
     int base = g == 0 ? 20 : g == 4 ? 70 : 30;
-    return base + mc[m > 13 ? 13 : m];
+    return base + mc[m > 30 ? 30 : m];
 }
 
 static const u8 *dxObtList(int sp, int *n) {
@@ -1189,19 +1189,19 @@ static int dxCurSec(void) {
     return 0;
 }
 
-static const unsigned short dxJoSp[256] = {152,153,154,155,156,157,158,159,160,16,17,18,21,22,163,164,19,20,161,162,172,25,26,10,11,12,13,14,15,165,166,167,168,74,75,76,41,42,169,173,35,36,174,39,40,175,176,27,28,23,24,206,179,180,181,194,195,92,93,94,201,95,208,69,70,71,187,188,189,46,47,60,61,62,186,129,130,118,119,79,80,199,43,44,45,182,96,97,63,64,65,132,204,205,29,30,31,32,33,34,193,469,191,192,102,103,185,202,48,49,123,212,127,214,109,110,88,89,81,82,100,101,190,424,209,210,37,38,58,59,234,183,184,50,51,56,57,52,53,54,55,66,67,68,236,106,107,237,203,128,241,240,126,238,124,239,125,122,235,83,177,178,211,72,73,98,99,213,120,121,90,91,222,223,224,170,171,86,87,108,463,114,465,133,134,135,136,196,197,116,117,230,207,225,220,221,473,216,217,231,232,226,227,84,85,77,78,104,105,115,111,112,198,228,229,218,219,215,200,137,233,113,242,131,138,139,140,141,142,143,1,2,3,4,5,6,7,8,9,144,145,146,243,244,245,147,148,149,246,247,248,249,250,150,151,251};
+static const unsigned short *dxJoSp = dxRegPt; static int dxJoN = DX_REG_PT_N;
 
 static int dxRegion = 0;
-   /* 0 National dex, 1 HGSS (Johto) dex */
+   /* 0 National dex, 1 regional dex */
 static short dxJoNo[(NSPEC + 1)];
 
-static int dxCount(void) { return dxRegion ? 256 : NSPEC; }
+static int dxCount(void) { return dxRegion ? dxJoN : NSPEC; }
 
 static int dxSpAt(int pos) { return dxRegion ? dxJoSp[pos - 1] : pos; }
 
 static int dxPosOf(int sp) {
     if (!dxRegion) return sp;
-    if (!dxJoNo[151] && !dxJoNo[1]) for (int i = 0; i != 256; i++) dxJoNo[dxJoSp[i]] = (short)(i + 1);
+    if (!dxJoNo[151] && !dxJoNo[1]) for (int i = 0; i != dxJoN; i++) dxJoNo[dxJoSp[i]] = (short)(i + 1);
     return dxJoNo[sp];
 }
 
@@ -1601,14 +1601,14 @@ static void dxBuildCompletion(void) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "COMPLETION");
     int cj = 0, sj = 0, cn = 0, sn = 0;
     for (int sp = 1; sp <= NSPEC; sp++) { int c = dxCaught(sp), s = dxSeen(sp) || c; cn += c; sn += s; }
-    for (int i = 0; i != 256; i++) { int sp = dxJoSp[i], c = dxCaught(sp); cj += c; sj += dxSeen(sp) || c; }
+    for (int i = 0; i != dxJoN; i++) { int sp = dxJoSp[i], c = dxCaught(sp); cj += c; sj += dxSeen(sp) || c; }
     dxTopN = 0;
     dxTop("Pokedex completion");
-    dxTop("HGSS (Johto) dex: %d / 256 caught  (%d%%)", cj, cj * 100 / 256);
+    if (DX_REGION_OK) dxTop("Sinnoh dex: %d / %d caught  (%d%%)", cj, dxJoN, cj * 100 / dxJoN);
     dxTop("National dex: %d / 493 caught  (%d%%)", cn, cn * 100 / NSPEC);
-    dxTop("Seen: %d Johto, %d National", sj, sn);
+    if (DX_REGION_OK) dxTop("Seen: %d Sinnoh, %d National", sj, sn); else dxTop("Seen: %d National", sn);
     dxAdd(cGold, 1, "DEXES", NULL);
-    dxAdd(cj == 256 ? cCyan : cText, 0, "HGSS (Johto) dex", "caught %d / 256   seen %d", cj, sj);
+    if (DX_REGION_OK) dxAdd(cj == dxJoN ? cCyan : cText, 0, "Sinnoh dex", "caught %d / %d   seen %d", cj, dxJoN, sj);
     dxAdd(cn == NSPEC ? cCyan : cText, 0, "National dex", "caught %d / 493   seen %d", cn, sn);
     dxAdd(svGen && svNat() ? cCyan : cDim, 0, "National Dex mode", "%s", svGen && svNat() ? "unlocked" : "not yet");
     static const char *const rn[4] = { "Kanto", "Johto", "Hoenn", "Sinnoh" };
@@ -1786,7 +1786,7 @@ static void drawDexTop(void) {
     if (dxAux && dxAux != 5 && dxAux != 6) { drawDexAuxTop(); return; }
     const u8 *r = dxRec(dxSel);
     T(8, 1, 0.7f, cText, "#%03d  %s", dxSel, dexNameOf(dxSel));
-    if (dxRegion && dxPosOf(dxSel)) TR(392, 6, 0.45f, cGold, "HGSS dex #%03d", dxPosOf(dxSel));
+    if (dxRegion && dxPosOf(dxSel)) TR(392, 6, 0.45f, cGold, "Sinnoh dex #%03d", dxPosOf(dxSel));
     if ((dxFromSave || dxSave) && svGen) {
         int i0 = dxSel - 1, cg = (svGen[svDexOff + 4 + (i0 >> 3)] >> (i0 & 7)) & 1, sn = (svGen[svDexOff + 4 + 0x40 + (i0 >> 3)] >> (i0 & 7)) & 1;
         TR(392, 6, 0.45f, cg ? cGC : sn ? cGold : cDim, "%s", cg ? "CAUGHT" : sn ? "SEEN" : "NOT SEEN");
@@ -1900,7 +1900,7 @@ static void drawDexBottom(void) {
         return;
     }
     if (!dxDetail) {
-        TF(4, 3, 0.46f, 312, cText, "%s%s", dxRegion ? "HGSS DEX" : "NATIONAL DEX", dxSave ? " (SAVE)" : "");
+        TF(4, 3, 0.46f, 312, cText, "%s%s", dxRegion ? "SINNOH DEX" : "NATIONAL DEX", dxSave ? " (SAVE)" : "");
         if (dxFilt) TRF(316, 6, 0.38f, 150, cGold, "%s", dxFiltName[dxFilt]);
         if (!dxLN) TC(160, 100, 0.45f, cDim, "No Pokemon match this filter. Press Y.");
         for (int i = 0; i != 11; i++) {
@@ -1927,7 +1927,7 @@ static void drawDexBottom(void) {
                 TC(243.0f + (float)t * 46, y + 2, 0.3f, RGB(255, 255, 255), "%.5s", dxTypeName[ty]);
             }
         }
-        TF(4, 226, 0.34f, 312, cDim, "A: details  Y: filter  SELECT: menu  B: back");
+        TF(4, 226, 0.34f, 312, cDim, "A: details  X: dex  Y: filter  SELECT: menu  B: back");
         return;
     }
     int cs = dxFlat ? dxCurSec() : dxPage;
@@ -2013,7 +2013,7 @@ static void dexInput(u32 down, u32 rep) {
         if (down & KEY_Y) { dxGo(6, 0); dxCur = dxFilt; dxCurFix(); return; }
         if (down & KEY_B) { dxLeave(); return; }
         if (down & KEY_X) {
-            ;
+            if (DX_REGION_OK) dxRegion = !dxRegion;
             dxRebuildList();
             if (!dxIdx(dxSel) && dxLN) dxSel = dxList[0];
             dxScr = 1; dxListFix();
@@ -2076,8 +2076,12 @@ static char syncMsg[96] = "";
 static int toastT = 0; static char toastA[48] = "", toastB[64] = "";
 
 static int sprPt = 1, sprFixed = 0;                                          /* picture set: 1 Platinum, 0 Diamond / Pearl */
+static void regApply(void) {
+    dxJoSp = sprPt ? dxRegPt : dxRegDp; dxJoN = sprPt ? DX_REG_PT_N : DX_REG_DP_N;
+    memset(dxJoNo, 0, sizeof dxJoNo);
+}
 static void sprApply(void) {
-    dxSprMask = sprPt ? 1 : 2;
+    dxSprMask = sprPt ? 1 : 2; regApply();
     if (dxSprTab) { dxSprIndex(); dxFreeTex(); }
 }
 static int svNat(void) {
@@ -2640,7 +2644,7 @@ int main(void) {
     initColors();
     quitReq = 0; homeOpen = 1;
     autoLoad(); svLoad();
-    dxSprMask = sprPt ? 1 : 2;
+    dxSprMask = sprPt ? 1 : 2; regApply();
     if (autoSync) startupSync();
     unusedKeep();
     while (aptMainLoop()) {
