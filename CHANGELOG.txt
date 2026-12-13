@@ -1,3 +1,6 @@
+1.0.8
+- Map data: new Item finder (X on the map list). Pick any item, TM or HM and see every map where it lies on the ground, is hidden, is given by someone or is sold.
+
 1.0.7
 - Map data: people, signs and events per map. A shows what they say, the item or Pokemon they give, wild battles from scripts (legendaries), battles from scripts (gym leaders, rivals, bosses) with teams, and shop stock (Poke Mart stock by badges, department stores and specialty shops).
 

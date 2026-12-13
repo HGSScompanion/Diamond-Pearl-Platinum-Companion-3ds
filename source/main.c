@@ -2612,8 +2612,9 @@ static void mpBuildTrainer(void) {
         mrAdd(cDim, 0, 0, 0, 0, 0, any ? mv : "(moves by level)", NULL);
     }
 }
+static int mpFind;
 static void mpFix(void) {
-    if (mpMap < 0) { if (mpCur >= mpListN) mpCur = mpListN - 1; } else if (mpCur >= nmr) mpCur = nmr - 1;
+    if (mpFind) { if (mpCur >= nmr) mpCur = nmr - 1; } else if (mpMap < 0) { if (mpCur >= mpListN) mpCur = mpListN - 1; } else if (mpCur >= nmr) mpCur = nmr - 1;
     if (mpCur < 0) mpCur = 0;
     if (mpCur < mpScr) mpScr = mpCur;
     if (mpCur >= mpScr + 10) mpScr = mpCur - 9;
@@ -2624,11 +2625,56 @@ static void mpOpenIt(void) {
     if (!mpLoad()) { statusMsg = "mapdata.bin is missing"; return; }
     mpOpen = 1; mpMap = -1; mpHistN = 0; mpMakeList(); mpCur = mpScr = 0;
 }
+
+static int fnN = 0, fnId[540]; static int mpFind = 0;
+static void fnOcc(int map, int want, int *cnt, int build) {
+    const unsigned char *m = mpMapP[map];
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9);
+    const unsigned char *q = m + 11 + 8 * nt, *pp = m + 11 + 8 * (nt + ni + nh + nw);
+    char a[56];
+    for (int i = 0; i != ni + nh; i++, q += 8) {
+        int it = rd16(q + 4);
+        if (want ? it != want : 0) continue;
+        if (!build && !want) { fnId[it] = 1; continue; }
+        if (build) { mrAdd(i < ni ? cGold : cCyan, 0, 6, map, rd16(q), rd16(q + 2), mpS(rd16(m), a, sizeof a), "%s", i < ni ? "on the ground" : "hidden"); (*cnt)++; }
+    }
+    for (int i = 0; i != np; i++, pp += 24) {
+        if (pp[6] & 1) { int it = rd16(pp + 14); if (!want) fnId[it] = 1; else if (it == want) { mrAdd(cText, 0, 6, map, rd16(pp), rd16(pp + 2), mpS(rd16(m), a, sizeof a), "gift"); (*cnt)++; } }
+        if (pp[6] & 8) {
+            int sh = pp[17] - 1;
+            if (sh > 0 && sh < mpShopN) for (int k = 0; k != mpShopP[sh][2]; k++) { int it = rd16(mpShopP[sh] + 3 + 3 * k); if (!want) fnId[it] = 1; else if (it == want) { mrAdd(cText, 0, 6, map, rd16(pp), rd16(pp + 2), mpS(rd16(m), a, sizeof a), "sold here"); (*cnt)++; } }
+        }
+    }
+}
+static void fnBuildList(void) {
+    memset(fnId, 0, sizeof fnId); int c = 0;
+    for (int i = 0; i != mpNM; i++) fnOcc(i, 0, &c, 0);
+    nmr = 0;
+    for (int it = 1; it <= 536; it++) if (fnId[it]) mrAdd(cText, 0, 7, it, 0, 0, itemNames[it], NULL);
+    mpMap = -1; mpFind = 1; mpCur = mpScr = 0; mpFix();
+}
+static void fnBuildPlaces(int it) {
+    nmr = 0; int c = 0;
+    for (int i = 0; i != mpNM; i++) fnOcc(i, it, &c, 1);
+    mpFind = 2; mpCur = mpScr = 0; mpFix();
+}
 static void drawMapTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
     char a[56];
+    if (mpFind) {
+        T(8, 1, 0.6f, cText, "%s", mpFind == 1 ? "FIND AN ITEM" : "WHERE TO FIND IT");
+        TR(392, 6, 0.4f, cDim, "%d", nmr);
+        if (!nmr) TC(200, 110, 0.4f, cDim, "None recorded");
+        for (int i = 0; i != 10 && mpScr + i < nmr; i++) {
+            const MRow *r = &mr[mpScr + i]; float y = 30.0f + i * 20;
+            if (mpScr + i == mpCur) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
+            TF(10, y, 0.45f, 270, r->col, "%s", r->l);
+            if (r->r[0]) TRF(392, y, 0.4f, 150, cText, "%s", r->r);
+        }
+        return;
+    }
     if (mpMap < 0) {
         T(8, 1, 0.7f, cText, "MAP DATA");
         TR(392, 6, 0.4f, cDim, "%d maps%s", mpListN, mpOutOnly ? " (outdoors)" : "");
@@ -2653,10 +2699,18 @@ static void drawMapTop(void) {
 }
 static void drawMapBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    if (mpFind) {
+        TC(160, 3, 0.5f, cText, "ITEM FINDER");
+        TC(160, 60, 0.4f, cDim, "Up/Down: pick   L/R: jump 10");
+        TC(160, 82, 0.4f, cDim, mpFind == 1 ? "A: where is it" : "A: open that map");
+        TC(160, 104, 0.4f, cDim, "B: back");
+        TC(160, 150, 0.34f, cDim, "TMs, HMs, balls, hidden items, gifts, shops.");
+        return;
+    }
     TC(160, 3, 0.5f, cText, mpMap < 0 ? "MAPS" : "PLOT");
     if (mpMap < 0) {
         TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   L/R: jump 10");
-        TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors only / all");
+        TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors only / all   X: find item");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "T trainers  I items  H hidden items  D doors");
         TC(160, 170, 0.34f, cDim, "Platinum data (trainers and items can differ in D/P).");
@@ -2690,6 +2744,22 @@ static void drawMapBottom(void) {
     TC(160, 214, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door  green person");
 }
 static void mapInput(u32 down, u32 rep) {
+    if (mpFind) {
+        if (down & KEY_B) { if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
+        if (rep & KEY_DOWN) mpCur++;
+        if (rep & KEY_UP) mpCur--;
+        if ((rep & KEY_RIGHT) || (down & KEY_R)) mpCur += 10;
+        if ((rep & KEY_LEFT) || (down & KEY_L)) mpCur -= 10;
+        if (mpCur < 0) mpCur = 0;
+        if (mpCur >= nmr) mpCur = nmr - 1;
+        mpFix();
+        if ((down & KEY_A) && nmr) {
+            MRow *r = &mr[mpCur];
+            if (r->kind == 7) fnBuildPlaces(r->arg);
+            else if (r->kind == 6) { int mp = r->arg; mpFind = 0; mpHistN = 0; mpEnter(mp); }
+        }
+        return;
+    }
     if (mpMap < 0) {
         if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) mpCur++;
@@ -2698,6 +2768,7 @@ static void mapInput(u32 down, u32 rep) {
         if (rep & KEY_LEFT) mpCur -= 10;
         if (down & KEY_R) mpCur += 10;
         if (down & KEY_L) mpCur -= 10;
+        if (down & KEY_X) { fnBuildList(); return; }
         if (down & KEY_Y) { int cur = mpListN ? mpList[mpCur < mpListN ? mpCur : 0] : 0; mpOutOnly = !mpOutOnly; mpMakeList(); mpCur = 0; for (int i = 0; i != mpListN; i++) if (mpList[i] == cur) mpCur = i; mpScr = 0; }
         if (mpCur < 0) mpCur = 0;
         if (mpCur >= mpListN) mpCur = mpListN - 1;
