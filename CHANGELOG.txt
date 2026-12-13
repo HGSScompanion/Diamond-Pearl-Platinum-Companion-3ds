@@ -1,3 +1,6 @@
+1.0.9
+- Map data: trainer teams now show the Diamond / Pearl team when the Diamond / Pearl picture set is selected (435 trainers). Pearl and Diamond teams are shared in the original data.
+
 1.0.8
 - Map data: new Item finder (X on the map list). Pick any item, TM or HM and see every map where it lies on the ground, is hidden, is given by someone or is sold.
 

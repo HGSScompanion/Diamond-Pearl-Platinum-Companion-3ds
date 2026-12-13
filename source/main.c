@@ -2601,9 +2601,12 @@ static void mpBuildTrainer(void) {
     char a[56], b[56], l[56];
     mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
     snprintf(l, sizeof l, "%s %s", b, a);
-    mrAdd(cGold, 1, 0, 0, 0, 0, l, "%s", t[4] ? "Double battle" : "Single battle");
-    for (int i = 0; i != t[5]; i++) {
-        const unsigned char *q = t + 6 + 14 * i;
+    const unsigned char *dpp = t + 6 + 14 * t[5];
+    int useDp = !sprPt && dpp[0];
+    mrAdd(cGold, 1, 0, 0, 0, 0, l, "%s", useDp ? (t[4] ? "Double - Diamond/Pearl" : "Single - Diamond/Pearl") : t[4] ? "Double battle" : "Single battle");
+    int cntM = useDp ? dpp[0] : t[5];
+    for (int i = 0; i != cntM; i++) {
+        const unsigned char *q = (useDp ? dpp + 1 : t + 6) + 14 * i;
         int sp = rd16(q);
         snprintf(l, sizeof l, "%s", sp >= 1 && sp <= NSPEC ? speciesNames[sp - 1] : "?");
         mrAdd(cText, 0, 0, 0, 0, 0, l, "Lv %d%s%s", q[2], rd16(q + 4) && rd16(q + 4) <= 536 ? "  " : "", rd16(q + 4) && rd16(q + 4) <= 536 ? itemNames[rd16(q + 4)] : "");
@@ -2713,7 +2716,7 @@ static void drawMapBottom(void) {
         TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors only / all   X: find item");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "T trainers  I items  H hidden items  D doors");
-        TC(160, 170, 0.34f, cDim, "Platinum data (trainers and items can differ in D/P).");
+        TC(160, 170, 0.34f, cDim, "Platinum map data; trainer teams follow the picture set (R on Save data).");
         return;
     }
     const unsigned char *m = mpMapP[mpMap];
