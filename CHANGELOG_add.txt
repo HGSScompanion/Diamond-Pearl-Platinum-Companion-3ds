@@ -1,0 +1,7 @@
+1.0.2
+- Save importing: reads the Diamond, Pearl or Platinum save from the cartridge in the slot (Save data > A), or from sdmc:/3ds/dppt_companion/import.sav (X).
+- Detects the game, checks both save copies and uses the newest valid one. Never writes to the save or the cartridge.
+- Last read save is kept on the SD card so it still shows without the cartridge.
+- Optional auto-import at launch, with a first-launch question. LED flashes after a successful import.
+- Pokedex from your save: caught / seen marks, own Pokemon, National Dex unlock.
+

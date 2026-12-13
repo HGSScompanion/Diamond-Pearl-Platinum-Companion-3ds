@@ -12,6 +12,8 @@
 #include <strings.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <3ds/services/pxidev.h>
+#include <3ds/services/mcuhwc.h>
 #include "version.h"
 
 /* group: 'A','B','C' for Pokemon, 0 for items.
@@ -164,11 +166,31 @@ static void headerBar(float h) {
 }
 #define HG_DEX       0x12B8      /* Pokedex: u32 magic, then the caught flags (0x40 bytes) */
 
+
+static unsigned crc16ccitt(const unsigned char *d, size_t n) {
+    unsigned top = 0xFF, bot = 0xFF;
+    for (size_t i = 0; i != n; i++) {
+        unsigned x = d[i] ^ top;
+        x ^= x >> 4;
+        top = (bot ^ (x >> 3) ^ (x << 4)) & 0xFF;
+        bot = (x ^ (x << 5)) & 0xFF;
+    }
+    return (top << 8) | bot;
+}
+
 static unsigned long rd32(const unsigned char *p) {
     return (unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
 }
 
 static unsigned rd16(const unsigned char *p) { return (unsigned)p[0] | ((unsigned)p[1] << 8); }
+
+
+/* 1 if counter a is newer than b, -1 if older, 0 if equal */
+static int cmpCounter(unsigned long a, unsigned long b) {
+    if (a == 0xFFFFFFFFul && b != 0xFFFFFFFEul) return -1;
+    if (b == 0xFFFFFFFFul && a != 0xFFFFFFFEul) return 1;
+    return (a > b) - (a < b);
+}
 
 /* English names of every Generation 1-4 species */
 
@@ -176,7 +198,31 @@ static const char *dexNameOf(int sp) {
     return (sp >= 1 && sp <= NSPEC) ? speciesNames[sp - 1] : NULL;
 }
 
-static int svBoxOk = 0;
+
+/* ----- card SPI read (flash save chips only) ----- */
+static Result spiXfer(int ir, void *cmd, u32 cmdSize, void *ans, u32 ansSize) {
+    u8 t4 = pxiDevMakeTransferOption(BAUDRATE_4MHZ, BUSMODE_1BIT), t1 = pxiDevMakeTransferOption(BAUDRATE_1MHZ, BUSMODE_1BIT);
+    u64 waitOp = pxiDevMakeWaitOperation(WAIT_NONE, DEASSERT_NONE, 0);
+    u64 hf = 0;
+    PXIDEV_SPIBuffer head = { &hf, ir ? 1U : 0U, ir ? t1 : t4, waitOp };
+    PXIDEV_SPIBuffer c = { cmd, cmdSize, t4, waitOp };
+    PXIDEV_SPIBuffer a = { ans, ansSize, t4, waitOp };
+    PXIDEV_SPIBuffer n = { NULL, 0U, t4, waitOp };
+    PXIDEV_SPIBuffer foot = { &hf, 0U, t4, waitOp };
+    return PXIDEV_SPIMultiWriteRead(&head, &c, &a, &n, &n, &foot);
+}
+
+
+static int spiWaitIdle(int ir) {
+    for (int i = 0; i != 1000; i++) {
+        u8 cmd = 5, sr = 0xFF;
+        if (R_FAILED(spiXfer(ir, &cmd, 1, &sr, 1))) return 0;
+        if (!(sr & 1)) return 1;
+    }
+    return 0;
+}
+
+static int svBoxOk = 0; static int svDexOff = 0x1328, svTrOff = 0x68, svPartyOff = 0xA0; static int svNat(void);
 
 
 
@@ -322,8 +368,17 @@ static int pk4Decode(const unsigned char *p, int party, Mon *m) {
     m->ok = 1;
     return 1;
 }
+
+
+/* --- rows shown on the top screen --- */
+typedef struct { char l[64]; char r[32]; u32 col; int hdr, sp, shiny, mon, ic, wp, sx; } IRow;
+   /* sx: Story entry number + 1 */
+#define MAX_IROWS 560
+static IRow ir[MAX_IROWS];
    /* extRet: Filters / Settings were opened from Game save tools; pwRet: the Pokewalker pages were opened from Game save tools */
 static int dxFromSave = 0;
+   /* infoMenu: the section menu is showing; dxFromSave: Pokedex opened from the save dex */
+static void dxOpenSave(void);
 
 
 /* forms seen, from the Pokedex block (Unown list, 2-4 bit form fields) */
@@ -363,6 +418,62 @@ static int todNow(void) {
     struct tm *lt = localtime(&t);
     int h = lt ? lt->tm_hour : 12;
     return h >= 4 && h < 10 ? 1 : (h >= 10 && h < 18 ? 2 : (h >= 18 && h < 20 ? 3 : 4));
+}
+
+
+/* JEDEC id of a 512 KB / 1 MB flash save chip, or 0 if there isn't one */
+static unsigned long spiProbe(int ir) {
+    u8 cmd = 0x9F, id[3] = { 0, 0, 0 }, rs = 5, sr = 0xFF;
+    if (!spiWaitIdle(ir)) return 0;
+    if (R_FAILED(spiXfer(ir, &cmd, 1, id, 3))) return 0;
+    if (R_FAILED(spiXfer(ir, &rs, 1, &sr, 1))) return 0;
+    unsigned long j = ((unsigned long)id[0] << 16) | ((unsigned long)id[1] << 8) | id[2];
+    if ((sr & 0xFD) != 0) return 0;
+    return (j == 0x204013 || j == 0x621100 || j == 0x208013 || j == 0x204014) ? j : 0;
+}
+
+
+static Result spiReadSave(int ir, u32 off, u8 *buf, u32 size) {
+    for (u32 pos = 0; pos < size; pos += 0x1000) {
+        u32 n = size - pos < 0x1000 ? size - pos : 0x1000, a = off + pos;
+        u8 cmd[4] = { 3, (u8)(a >> 16), (u8)(a >> 8), (u8)a };
+        if (!spiWaitIdle(ir)) return -1;
+        Result r = spiXfer(ir, cmd, 4, buf + pos, n);
+        if (R_FAILED(r)) return r;
+    }
+    return 0;
+}
+
+
+/* flashes the notification LED through the rainbow three times (used when a save has been imported); silently does nothing when the LED can't be reached */
+static int ledOk = -1, ledDefer = 0, ledWait = 0;
+   /* ledDefer: at launch the flash waits until the app has been running a moment */
+static void ledFlash(void) {
+    if (ledDefer) { ledWait = 75; return; }
+    if (ledOk < 0) ledOk = R_SUCCEEDED(mcuHwcInit()) ? 1 : 0;
+    if (ledOk != 1) return;
+    /* the pattern is 100 bytes: delay, smoothing, loopDelay, blinkSpeed, then 32 red, 32 green and 32 blue values
+       (built as plain bytes so it works with every libctru version, whatever the struct is called).
+       Three colour cycles of 10 steps each at a calmer pace, then dark for the last 2 steps. */
+    unsigned char p[100];
+    memset(p, 0, sizeof p);
+    p[0] = 24; p[1] = 0x10; p[2] = 0xFF; p[3] = 0;
+    for (int i = 0; i != 30; i++) {
+        float h = (float)(i % 10) / 10.0f * 6.0f;          /* hue 0..6 around the colour wheel */
+        int k = (int)h;
+        float f = h - (float)k;
+        unsigned char up = (unsigned char)(f * 255.0f), dn = (unsigned char)((1.0f - f) * 255.0f), r, g, b;
+        switch (k) {
+        case 0: r = 255; g = up; b = 0; break;
+        case 1: r = dn; g = 255; b = 0; break;
+        case 2: r = 0; g = 255; b = up; break;
+        case 3: r = 0; g = dn; b = 255; break;
+        case 4: r = up; g = 0; b = 255; break;
+        default: r = 255; g = 0; b = dn; break;
+        }
+        p[4 + i] = r; p[4 + 32 + i] = g; p[4 + 64 + i] = b;
+    }
+    MCUHWC_SetInfoLedPattern((const void *)p);
 }
 #define DEX_FILE "romfs:/pokedex.bin"
 #define DEXSPR_FILE "romfs:/dexspr.bin"
@@ -1124,9 +1235,9 @@ static void dxMarksSave(void) {
     fputc(dxMyVer, f); fwrite(dxMark + 1, 1, NSPEC, f); fclose(f);
 }
 
-static int dxCaught(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + (i >> 3)] >> (i & 7)) & 1; }
+static int dxCaught(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[svDexOff + 4 + (i >> 3)] >> (i & 7)) & 1; }
 
-static int dxSeen(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + 0x40 + (i >> 3)] >> (i & 7)) & 1; }
+static int dxSeen(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[svDexOff + 4 + 0x40 + (i >> 3)] >> (i & 7)) & 1; }
 
 static const char *const dxFiltName[29] = { "All", "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark",
     "Diamond exclusives", "Pearl exclusives", "Wild in Sinnoh", "Not found in Sinnoh", "Want to catch", "On my team",
@@ -1147,7 +1258,7 @@ static int dxWildMine(int sp) {
 /* can it be caught right now: version, time of day, badges (Kanto after 8 badges, Surf after the Fog Badge) */
 static int dxCatchNow(int sp) {
     if (!svGen) return 0;
-    int jb = svGen[0x7E], nb = 0;
+    int jb = svGen[svTrOff + 0x1A], nb = 0;
     for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
     int band = todNow(), bit = band == 1 ? 1 : band == 4 ? 4 : 2;
     for (int li = 0; li != NUM_MAPLOC; li++) {
@@ -1269,9 +1380,9 @@ static void dxCurFix(void) {
 static void dxOwned(u8 *own) {
     memset(own, 0, (NSPEC + 1));
     if (!svGen) return;
-    int n = svGen[0x94]; if (n > 6) n = 6;
-    for (int i = 0; i != n; i++) { Mon m; if (pk4Decode(svGen + 0x98 + 236 * i, 1, &m) && !m.egg && m.species >= 1 && m.species <= 493) own[m.species] = (u8)(own[m.species] < 250 ? own[m.species] + 1 : 250); }
-    if (svBoxOk && svSto) for (int b = 0; b != 18; b++) for (int s = 0; s != 30; s++) { Mon m; if (pk4Decode(svSto + b * 0x1000 + s * 136, 0, &m) && !m.egg && m.species >= 1 && m.species <= 493) own[m.species] = (u8)(own[m.species] < 250 ? own[m.species] + 1 : 250); }
+    int n = svGen[svPartyOff - 4]; if (n > 6) n = 6;
+    for (int i = 0; i != n; i++) { Mon m; if (pk4Decode(svGen + svPartyOff + 236 * i, 1, &m) && !m.egg && m.species >= 1 && m.species <= 493) own[m.species] = (u8)(own[m.species] < 250 ? own[m.species] + 1 : 250); }
+    if (svBoxOk && svSto) for (int b = 0; b != 18; b++) for (int s = 0; s != 30; s++) { Mon m; if (pk4Decode(svSto + 4 + (b * 30 + s) * 136, 0, &m) && !m.egg && m.species >= 1 && m.species <= 493) own[m.species] = (u8)(own[m.species] < 250 ? own[m.species] + 1 : 250); }
 }
 
 /* ---- search by typing ---- */
@@ -1488,7 +1599,7 @@ static void dxBuildCompletion(void) {
     dxAdd(cGold, 1, "DEXES", NULL);
     dxAdd(cj == 256 ? cCyan : cText, 0, "HGSS (Johto) dex", "caught %d / 256   seen %d", cj, sj);
     dxAdd(cn == NSPEC ? cCyan : cText, 0, "National dex", "caught %d / 493   seen %d", cn, sn);
-    dxAdd(svGen && (svGen[0x81] & 2) ? cCyan : cDim, 0, "National Dex mode", "%s", svGen && (svGen[0x81] & 2) ? "unlocked" : "not yet");
+    dxAdd(svGen && svNat() ? cCyan : cDim, 0, "National Dex mode", "%s", svGen && svNat() ? "unlocked" : "not yet");
     static const char *const rn[4] = { "Kanto", "Johto", "Hoenn", "Sinnoh" };
     static const int rs[4] = { 1, 152, 252, 387 }, re[4] = { 151, 251, 386, NSPEC };
     dxAdd(cGold, 1, "BY REGION", NULL);
@@ -1506,7 +1617,7 @@ static void dxBuildCompletion(void) {
     dxAct = 40 + 27; dxAdd(cText, 0, "Catchable now", "(open list)", NULL);
     dxAct = 40 + 28; dxAdd(cText, 0, "Needs evolution or trade", "(open list)", NULL);
     if (svGen) {
-        const unsigned char *d = svGen + HG_DEX + 4;
+        const unsigned char *d = svGen + svDexOff + 4;
         int un = 0;
         for (int i = 0; i != 28; i++) un += d[0x104 + 4 + i] != 0xFF;
         unsigned dv = (unsigned)d[0x3F] | ((unsigned)d[0x7F] << 8);
@@ -1645,6 +1756,15 @@ static void dxOpenScreen(void) {
     dxRebuildList(); dxListFix();
 }
 
+static void dxOpenSave(void) {
+    dxFromSave = 0; dxSave = 1;
+    dxOpenCommon();
+    if (!dxLoad()) return;
+    if (!dxObt) { dxObtLoad(); dxEffort(); }
+    dxDetail = 0; dxSlot = 0;
+    dxRebuildList(); dxListFix();
+}
+
 static void drawDexAuxTop(void);
 
 static void drawDexTop(void) {
@@ -1657,7 +1777,7 @@ static void drawDexTop(void) {
     T(8, 1, 0.7f, cText, "#%03d  %s", dxSel, dexNameOf(dxSel));
     if (dxRegion && dxPosOf(dxSel)) TR(392, 6, 0.45f, cGold, "HGSS dex #%03d", dxPosOf(dxSel));
     if ((dxFromSave || dxSave) && svGen) {
-        int i0 = dxSel - 1, cg = (svGen[HG_DEX + 4 + (i0 >> 3)] >> (i0 & 7)) & 1, sn = (svGen[HG_DEX + 4 + 0x40 + (i0 >> 3)] >> (i0 & 7)) & 1;
+        int i0 = dxSel - 1, cg = (svGen[svDexOff + 4 + (i0 >> 3)] >> (i0 & 7)) & 1, sn = (svGen[svDexOff + 4 + 0x40 + (i0 >> 3)] >> (i0 & 7)) & 1;
         TR(392, 6, 0.45f, cg ? cGC : sn ? cGold : cDim, "%s", cg ? "CAUGHT" : sn ? "SEEN" : "NOT SEEN");
     }
     int slot = dxSlotCur();
@@ -1925,15 +2045,194 @@ static void dexInput(u32 down, u32 rep) {
 }
 
 
+
+/* ------------------------------------------------------------------ save import (DP / Pt cartridge or SD file) */
+#ifndef SAVE_ROOT
+#define SAVE_ROOT "sdmc:"
+#endif
+#undef SAVE_DIR
+#define SAVE_DIR   SAVE_ROOT "/3ds/dppt_companion"
+#define SV_FILE    SAVE_DIR "/cart.sav"
+#define SD_IMPORT  SAVE_DIR "/import.sav"
+#define AUTO_FILE  SAVE_DIR "/auto.cfg"
+#define FOOT       0x14
+#define SAVE_MAGIC 0x20060623ul
+static const unsigned long gGen[2] = { 0xC100, 0xCF2C };       /* DP, Pt */
+static const unsigned long gSto[2] = { 0x121E0, 0x121E4 };
+static int autoSync = 0, firstOpen = 0, svGame = 0;            /* svGame: 0 Diamond/Pearl, 1 Platinum */
+static const char *statusMsg = "";
+static char syncMsg[96] = "";
+static int toastT = 0; static char toastA[48] = "", toastB[64] = "";
+
+static int svNat(void) {
+    if (!svGen) return 0;
+    return svGen[svDexOff + (svGame ? 793 : 0x139)] != 0;
+}
+static void svSetGame(int pt) {
+    svGame = pt;
+    svDexOff = -1; svTrOff = pt ? 0x68 : 0x64; svPartyOff = pt ? 0xA0 : 0x98;
+    if (svGen) for (unsigned long o = 0x1000; o + 4 <= gGen[pt] - FOOT - 0x40; o += 4) if (rd32(svGen + o) == 0xBEEFCAFEul) { svDexOff = (int)o; break; }
+    if (svDexOff < 0) svDexOff = pt ? 0x1328 : 0x12DC;
+}
+/* valid footer: magic, size field, id and CRC */
+static int blkOk(const unsigned char *b, unsigned long sz) {
+    const unsigned char *f = b + sz - FOOT;
+    if (rd32(f + 0xC) != SAVE_MAGIC || rd32(f + 8) != sz) return 0;
+    return crc16ccitt(b, sz - FOOT) == rd16(f + 0x12);
+}
+/* 1 if block a is newer than b */
+static int blkNewer(const unsigned char *a, const unsigned char *b, unsigned long sz) {
+    int f = cmpCounter(rd32(a + sz - FOOT), rd32(b + sz - FOOT));
+    if (f == 0) f = cmpCounter(rd32(a + sz - FOOT + 4), rd32(b + sz - FOOT + 4));
+    return f;
+}
+/* picks the newest valid copy of one block; -1 if neither is valid */
+static int blkPick(const unsigned char *a, const unsigned char *b, unsigned long sz) {
+    int oa = blkOk(a, sz), ob = blkOk(b, sz);
+    if (oa && ob) return blkNewer(a, b, sz) < 0 ? 1 : 0;
+    return oa ? 0 : (ob ? 1 : -1);
+}
+/* ga/gb: the two General copies (at least 0xCF2C bytes). Returns the game (0 DP, 1 Pt), or -1 */
+static int svDetect(const unsigned char *ga, const unsigned char *gb, int *copy) {
+    for (int g = 0; g != 2; g++) { int p = blkPick(ga, gb, gGen[g]); if (p >= 0) { *copy = p; return g; } }
+    return -1;
+}
+static void svFreeAll(void) { free(svGen); free(svSto); svGen = svSto = NULL; svBoxOk = 0; }
+/* keeps copies of the chosen blocks (and stores them on the SD card) */
+static void svKeep(int pt, const unsigned char *gen, const unsigned char *sto) {
+    svFreeAll();
+    svGen = (unsigned char *)malloc(gGen[pt]);
+    if (!svGen) return;
+    memcpy(svGen, gen, gGen[pt]);
+    if (sto) { svSto = (unsigned char *)malloc(gSto[pt]); if (svSto) { memcpy(svSto, sto, gSto[pt]); svBoxOk = 1; } }
+    svSetGame(pt);
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(SV_FILE, "wb");
+    if (!f) return;
+    unsigned char hd[8] = { 'D', 'P', 'C', '1', (unsigned char)pt, (unsigned char)svBoxOk, 0, 0 };
+    int ok = fwrite(hd, 1, 8, f) == 8 && fwrite(svGen, 1, gGen[pt], f) == gGen[pt];
+    if (ok && svBoxOk) ok = fwrite(svSto, 1, gSto[pt], f) == gSto[pt];
+    fclose(f);
+}
+static void svLoad(void) {
+    FILE *f = fopen(SV_FILE, "rb");
+    if (!f) return;
+    unsigned char hd[8];
+    if (fread(hd, 1, 8, f) == 8 && memcmp(hd, "DPC1", 4) == 0 && hd[4] < 2) {
+        int pt = hd[4];
+        unsigned char *g = (unsigned char *)malloc(gGen[pt]);
+        if (g && fread(g, 1, gGen[pt], f) == gGen[pt] && blkOk(g, gGen[pt])) {
+            unsigned char *s = NULL;
+            if (hd[5]) { s = (unsigned char *)malloc(gSto[pt]); if (s && fread(s, 1, gSto[pt], f) != gSto[pt]) { free(s); s = NULL; } }
+            svFreeAll();
+            svGen = g; svSto = s; svBoxOk = s != NULL; svSetGame(pt);
+            g = NULL;
+        }
+        free(g);
+    }
+    fclose(f);
+}
+/* a / b: the full 512 KB layout is read through rd(off, buf, n); copy offsets 0 and 0x40000 */
+typedef int (*SvRead)(unsigned long off, unsigned char *buf, unsigned long n, void *ctx);
+static const char *svImport(SvRead rd, void *ctx) {
+    unsigned char *ga = (unsigned char *)malloc(gGen[1]), *gb = (unsigned char *)malloc(gGen[1]);
+    unsigned char *sa = (unsigned char *)malloc(gSto[1]), *sb = (unsigned char *)malloc(gSto[1]);
+    const char *err = NULL;
+    if (!ga || !gb || !sa || !sb) err = "Out of memory";
+    else if (!rd(0, ga, gGen[1], ctx) || !rd(0x40000, gb, gGen[1], ctx)) err = "Read failed";
+    else {
+        int cp, g = svDetect(ga, gb, &cp);
+        if (g < 0) err = "Not a Diamond, Pearl or Platinum save";
+        else {
+            const unsigned char *gen = cp ? gb : ga, *sto = NULL;
+            if (rd(gGen[g], sa, gSto[g], ctx) && rd(0x40000 + gGen[g], sb, gSto[g], ctx)) {
+                int p = blkPick(sa, sb, gSto[g]);
+                if (p >= 0) sto = p ? sb : sa;
+            }
+            svKeep(g, gen, sto);
+            if (!svGen) err = "Out of memory";
+            else snprintf(syncMsg, sizeof syncMsg, "Synced %s", g ? "Platinum" : "Diamond / Pearl");
+        }
+    }
+    free(ga); free(gb); free(sa); free(sb);
+    return err;
+}
+static int cartRd(unsigned long off, unsigned char *buf, unsigned long n, void *ctx) {
+    int ir = *(int *)ctx;
+    return !R_FAILED(spiReadSave(ir, (u32)off, buf, (u32)n));
+}
+static int fileRd(unsigned long off, unsigned char *buf, unsigned long n, void *ctx) {
+    FILE *f = (FILE *)ctx;
+    return fseek(f, (long)off, SEEK_SET) == 0 && fread(buf, 1, n, f) == n;
+}
+static void svFinish(const char *err) {
+    if (err) { snprintf(syncMsg, sizeof syncMsg, "%s", err); statusMsg = syncMsg; }
+    else { statusMsg = syncMsg; ledFlash(); }
+}
+static void syncCart(void) {
+    bool in = false;
+    if (R_FAILED(FSUSER_CardSlotIsInserted(&in)) || !in) { statusMsg = "No cartridge in the slot"; return; }
+    FS_CardType ct;
+    if (!R_FAILED(FSUSER_GetCardType(&ct)) && ct != CARD_TWL) { statusMsg = "That is a 3DS cartridge, not DS"; return; }
+    if (R_FAILED(pxiDevInit())) { statusMsg = "Can't open card access"; return; }
+    int ir = 1;
+    unsigned long j = spiProbe(1);
+    if (!j) { ir = 0; j = spiProbe(0); }
+    const char *err = j ? svImport(cartRd, &ir) : "No flash save chip found";
+    pxiDevExit();
+    svFinish(err);
+}
+static void syncFile(void) {
+    FILE *f = fopen(SD_IMPORT, "rb");
+    if (!f) { statusMsg = "No import.sav found (see About)"; return; }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    const char *err = n >= 0x40000 + 0xCF2C ? svImport(fileRd, f) : (n >= 0xCF2C ? NULL : "File is too small");
+    if (n < 0x40000 + 0xCF2C && n >= 0xCF2C) err = "Needs a full 512 KB save file";
+    fclose(f);
+    svFinish(err);
+}
+static void autoLoad(void) {
+    FILE *f = fopen(AUTO_FILE, "rb");
+    autoSync = 0;
+    if (!f) {
+#ifndef NO_FIRST_RUN
+        firstOpen = 1;
+#endif
+        return;
+    }
+    autoSync = fgetc(f) == '1';
+    fclose(f);
+}
+static void autoSave(void) {
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(AUTO_FILE, "wb");
+    if (!f) return;
+    fputc(autoSync ? '1' : '0', f);
+    fclose(f);
+}
+static void startupSync(void) {
+    syncCart();
+    if (statusMsg == syncMsg && strncmp(syncMsg, "Synced", 6) == 0) {
+        snprintf(toastA, sizeof toastA, "Cartridge save data loaded");
+        snprintf(toastB, sizeof toastB, "%s", syncMsg);
+    } else if (svGen) {
+        snprintf(toastA, sizeof toastA, "Cartridge not read");
+        snprintf(toastB, sizeof toastB, "Showing the last saved copy of your game data");
+    }
+    toastT = toastA[0] ? 360 : 0;
+    if (strcmp(statusMsg, "No cartridge in the slot") == 0) statusMsg = "";
+}
 /* ------------------------------------------------------------------ HOME hub and main loop (Diamond, Pearl and Platinum Companion) */
 static int quitReq = 0;
-#define HOME_ROWS 3
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "What this app is and where its data comes from", "Close the app" };
-static int homeScr = 0, aboutOpen = 0;
+#define HOME_ROWS 4
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Save data", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
+static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
-    else if (r == 1) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 1) { saveOpen = 1; homeOpen = 0; }
+    else if (r == 2) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -1945,6 +2244,11 @@ static void drawHomeTop(void) {
     TC(200, 66, 0.75f, cGold, "Companion");
     TC(200, 108, 0.4f, cDim, "Pokedex  -  stats  -  moves  -  where to find every Pokemon");
     TC(200, 150, 0.36f, cDim, "Version " APP_VERSION);
+    if (toastT > 0) {
+        C2D_DrawRectSolid(40, 190, Z_ROW, 320, 40, cPanel);
+        TC(200, 193, 0.42f, cGold, toastA);
+        TC(200, 213, 0.34f, cDim, toastB);
+    }
 }
 static void drawHomeBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
@@ -1965,6 +2269,101 @@ static void homeInput(u32 down, u32 rep) {
         if (t.py >= 32 && t.py < 32 + HOME_ROWS * 36 && ((t.py - 32) % 36) < 32) { homeRow = (t.py - 32) / 36; homeAct(homeRow); }
     }
 }
+/* ----- Save data page ----- */
+static int svCount(int off) { int n = 0; if (svGen) for (int i = 0; i != 0x40; i++) for (int k = 0; k != 8; k++) if (i * 8 + k < 493 && (svGen[svDexOff + off + i] >> k) & 1) n++; return n; }
+static void drawSaveTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    T(8, 1, 0.7f, cText, "SAVE DATA");
+    if (!svGen) {
+        TC(200, 80, 0.5f, cGold, "No save loaded yet");
+        TC(200, 110, 0.38f, cDim, "Put a Diamond, Pearl or Platinum cartridge in the slot");
+        TC(200, 126, 0.38f, cDim, "and press A, or use a save file from the SD card.");
+        return;
+    }
+    char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm);
+    TC(200, 40, 0.6f, cGold, svGame ? "Pokemon Platinum" : "Pokemon Diamond / Pearl");
+    TF(20, 78, 0.5f, 360, cText, "Trainer: %s", nm);
+    TF(20, 102, 0.5f, 360, cText, "ID: %05u", (unsigned)rd16(svGen + svTrOff + 0x10));
+    int jb = svGen[svTrOff + 0x1A], nb = 0; for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
+    TF(20, 126, 0.5f, 360, cText, "Badges: %d / 8", nb);
+    TF(20, 150, 0.5f, 360, cText, "Pokedex: %d caught, %d seen", svCount(4), svCount(0x44));
+    TF(20, 174, 0.4f, 360, cDim, "%s", svBoxOk ? "Boxes loaded" : "Boxes not available");
+}
+static void drawSaveBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, "SAVE DATA");
+    static const char *const lb[4] = { "A: Read cartridge", "X: Import SD file (import.sav)", "Y: Auto-import at launch", "L: My Pokedex (from the save)" };
+    for (int r = 0; r != 4; r++) {
+        float y = (float)(30 + r * 36);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 31, cPanel);
+        if (r == 2) TF(18, y + 6, 0.45f, 284, cText, "%s: %s", lb[r], autoSync ? "ON" : "OFF");
+        else TF(18, y + 6, 0.45f, 284, svGen || r != 3 ? cText : cDim, "%s", lb[r]);
+    }
+    if (statusMsg[0]) TF(10, 176, 0.4f, 300, cGold, "%s", statusMsg);
+    TC(160, 200, 0.34f, cDim, "This app never writes anything to your save.");
+    TC(160, 216, 0.34f, cDim, "B: back");
+}
+static void saveAct(int r) {
+    statusMsg = "";
+    if (r == 0) syncCart();
+    else if (r == 1) syncFile();
+    else if (r == 3) { if (svGen) { saveOpen = 0; dxOpen = 1; dxOpenSave(); } else statusMsg = "Read a save first"; }
+    else { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
+    if (svGen && statusMsg == syncMsg) { dxFromSave = 0; }
+}
+static void saveInput(u32 down) {
+    if (down & KEY_B) { saveOpen = 0; homeOpen = 1; return; }
+    if (down & KEY_A) saveAct(0);
+    if (down & KEY_X) saveAct(1);
+    if (down & KEY_Y) saveAct(2);
+    if (down & KEY_L) saveAct(3);
+    if (down & KEY_TOUCH) {
+        touchPosition t; hidTouchRead(&t);
+        for (int r = 0; r != 4; r++) if (t.py >= 30 + r * 36 && t.py < 61 + r * 36) saveAct(r);
+    }
+}
+/* ----- first launch: ask once about auto-import ----- */
+static void drawFirstTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    T(8, 1, 0.7f, cText, "WELCOME");
+    TC(200, 44, 0.75f, cGold, "Diamond, Pearl and Platinum");
+    TC(200, 72, 0.75f, cGold, "Companion");
+    TC(200, 116, 0.4f, cText, "Pokedex, wild locations and your save data.");
+    TC(200, 170, 0.4f, cGC, "This app never writes anything to your save.");
+    TC(200, 188, 0.36f, cDim, "It only reads it.");
+}
+static void drawFirstBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, "AUTO-IMPORT");
+    TC(160, 36, 0.46f, cText, "Detect and import your save");
+    TC(160, 56, 0.46f, cText, "automatically?");
+    TC(160, 82, 0.34f, cDim, "When the app starts it reads the game cartridge");
+    TC(160, 96, 0.34f, cDim, "in the slot (if there is one) and loads your save.");
+    TC(160, 116, 0.34f, cGC, "Nothing is ever written to the save.");
+    C2D_DrawRectSolid(10, 142, Z_ROW, 142, 40, cCursor);
+    C2D_DrawRectSolid(166, 142, Z_ROW, 142, 40, cPanel);
+    TC(81, 153, 0.42f, cText, "A: Yes, import");
+    TC(237, 153, 0.42f, cText, "B: No, I'll do it");
+    TC(160, 196, 0.34f, cDim, "You can change this any time under Save data.");
+}
+static void firstAnswer(int yes) {
+    autoSync = yes ? 1 : 0;
+    autoSave();
+    firstOpen = 0;
+    if (yes) startupSync();
+}
+static void firstInput(u32 down) {
+    if (down & (KEY_A | KEY_Y)) firstAnswer(1);
+    else if (down & (KEY_B | KEY_X)) firstAnswer(0);
+    else if (down & KEY_TOUCH) {
+        touchPosition t; hidTouchRead(&t);
+        if (t.py >= 142 && t.py < 182) firstAnswer(t.px < 160);
+    }
+}
 static void drawAboutTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
@@ -1974,8 +2373,8 @@ static void drawAboutTop(void) {
     TC(200, 72, 0.4f, cText, "A Pokedex for the Sinnoh games.");
     TC(200, 94, 0.38f, cDim, "Base stats, types, abilities, moves, TM/HM, evolutions,");
     TC(200, 110, 0.38f, cDim, "breeding, sprites and wild locations for all 493 Pokemon.");
-    TC(200, 140, 0.38f, cDim, "Data: Pokemon Platinum (pret decompilation project).");
-    TC(200, 156, 0.38f, cDim, "Diamond / Pearl differences are not separated yet.");
+    TC(200, 140, 0.38f, cDim, "Data: Diamond, Pearl and Platinum (pret decompilations).");
+    TC(200, 156, 0.34f, cDim, "SD save file: sdmc:/3ds/dppt_companion/import.sav");
     TC(200, 190, 0.36f, cDim, "This app never writes anything to a save.");
 }
 static void drawAboutBottom(void) {
@@ -1996,22 +2395,32 @@ int main(void) {
     tbuf = C2D_TextBufNew(8192);
     initColors();
     quitReq = 0; homeOpen = 1;
+    autoLoad(); svLoad();
+    if (autoSync) startupSync();
     unusedKeep();
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown();
         u32 rep  = repeatKeys(down, hidKeysHeld());
-        if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; homeOpen = 1; }
+        if (toastT > 0) toastT--;
+        if (firstOpen) { firstInput(down); }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; homeOpen = 1; }
         if (quitReq) break;
-        if (homeOpen) homeInput(down, rep);
+        if (firstOpen) { }
+        else if (homeOpen) homeInput(down, rep);
+        else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
         else if (dxOpen) dexInput(down, rep);
         C2D_TextBufClear(tbuf);
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-        if (homeOpen) drawHomeTop();
+        if (firstOpen) drawFirstTop();
+        else if (homeOpen) drawHomeTop();
+        else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
         else drawDexTop();
-        if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
+        if (firstOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawFirstBottom(); }
+        else if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
+        else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
         else { C2D_TargetClear(botT, cBg2); C2D_SceneBegin(botT); curScrW = 320; drawDexBottom(); }
         C3D_FrameEnd(0);
