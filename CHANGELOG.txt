@@ -1,3 +1,7 @@
+1.0.12
+- Map data: berry trees (type and yield) on maps and in the Item finder.
+- Walkthrough: 56 steps. Added Valley Windworks, Eterna Galactic building, Galactic HQ, Fly, Defog, the lakes, Old Chateau and Battle Frontier.
+
 1.0.11
 - Walkthrough: 48 steps. Added Cut, Waterfall, rods, Poffin Case, Exp. Share, Eevee, Porygon, Metal Coat, Master Ball and postgame legendaries, all taken from the game data.
 

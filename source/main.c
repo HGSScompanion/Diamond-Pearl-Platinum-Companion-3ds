@@ -2527,10 +2527,11 @@ static void mpBuildMap(void) {
         char l[56]; snprintf(l, sizeof l, "%s %s", b, a);
         mrAdd(cText, 0, 1, rd16(p + 4), rd16(p), rd16(p + 2), l, "%d Pokemon%s", t[5], t[4] ? " (double)" : "");
     }
-    if (ni) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS ON THE GROUND", "%d", ni);
+    if (ni) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS AND BERRY TREES", "%d", ni);
     for (int i = 0; i != ni; i++, p += 8) {
         unsigned id = rd16(p + 4);
-        mrAdd(cText, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
+        if (p[7] == 1) mrAdd(cGC, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", "berry tree x%d", p[6]);
+        else mrAdd(cText, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
     }
     if (nh) mrAdd(cGold, 1, 0, 0, 0, 0, "HIDDEN ITEMS", "%d", nh);
     for (int i = 0; i != nh; i++, p += 8) {
@@ -2639,7 +2640,7 @@ static void fnOcc(int map, int want, int *cnt, int build) {
         int it = rd16(q + 4);
         if (want ? it != want : 0) continue;
         if (!build && !want) { fnId[it] = 1; continue; }
-        if (build) { mrAdd(i < ni ? cGold : cCyan, 0, 6, map, rd16(q), rd16(q + 2), mpS(rd16(m), a, sizeof a), "%s", i < ni ? "on the ground" : "hidden"); (*cnt)++; }
+        if (build) { mrAdd(i < ni ? cGold : cCyan, 0, 6, map, rd16(q), rd16(q + 2), mpS(rd16(m), a, sizeof a), "%s", i >= ni ? "hidden" : q[7] == 1 ? "berry tree" : "on the ground"); (*cnt)++; }
     }
     for (int i = 0; i != np; i++, pp += 24) {
         if (pp[6] & 1) { int it = rd16(pp + 14); if (!want) fnId[it] = 1; else if (it == want) { mrAdd(cText, 0, 6, map, rd16(pp), rd16(pp + 2), mpS(rd16(m), a, sizeof a), "gift"); (*cnt)++; } }
@@ -2825,12 +2826,15 @@ static const WStep wStep[] = {
 /* 2 Eterna */
 { "Get the Sprayduck", "A Lass in the Flower Shop in Floaroma Town gives you the Sprayduck for watering berries.", 0 },
 { "Pass Floaroma Town", "Floaroma Meadow holds the Pokeball Works Key. Team Galactic is active at the Valley Windworks and the Works.", 0 },
+{ "Clear the Valley Windworks", "Team Galactic holds the Valley Windworks building near Floaroma Town. Beat them there. A level 15 Drifloon appears outside on some days.", 0 },
 { "Get the Bicycle", "The Cycle Shop in Eterna City gives you a Bicycle for free.", 0 },
 { "Get HM01 Cut from Cynthia", "Cynthia gives you HM01 Cut in Eterna City once you have the Pokedex. Cut also lets you remove the small trees.", 0 },
+{ "Clear the Team Galactic Eterna Building", "The building in Eterna City has four floors of grunts and a commander.", 0 },
 { "Get the Explorer Kit", "A man in Eterna City's Underground house gives you the Explorer Kit.", 0 },
 { "Beat Gardenia: Forest Badge", "Grass gym in Eterna City. Fire, Flying, Bug, Poison and Ice moves work well. Gardenia gives you TM86 Grass Knot.", 2 },
 /* 3 Hearthome */
 { "Reach Hearthome City", "The Contest Hall, a Poke Mart and the Gym are here.", 0 },
+{ "Find HM05 Defog", "Defog lies on the ground in the deepest room (room 7) of the Solaceon Ruins.", 0 },
 { "Get the Exp. Share", "A Scientist at the north gate of Route 206 Cycling Road gives you the Exp. Share.", 0 },
 { "Get the Poffin Case", "A Gentleman at the Pokemon Fan Club in Hearthome City gives you the Poffin Case.", 0 },
 { "Get an Eevee", "A Battle Girl in a Hearthome City house gives you a level 20 Eevee.", 0 },
@@ -2839,7 +2843,9 @@ static const WStep wStep[] = {
 { "Get the Coin Case", "A Clown in a house in the south east of Veilstone City gives you the Coin Case.", 0 },
 { "Visit the Veilstone Department Store", "Six floors including TM shop. Galactic's headquarters is in the same city.", 0 },
 { "Get a Porygon", "A Pokefan in the north east house in Veilstone City gives you a level 25 Porygon.", 0 },
+{ "Find HM02 Fly", "HM02 Fly lies on the ground in the Galactic Warehouse in Veilstone City.", 0 },
 { "Beat Maylene: Cobble Badge", "Fighting gym. Flying and Psychic moves work well. Maylene gives you TM60 Drain Punch.", 3 },
+{ "Raid the Galactic HQ", "Team Galactic's headquarters in Veilstone City has floors 1F to 4F, a basement and the control room. Cyrus waits at the top.", 0 },
 /* 5 Pastoria */
 { "Reach Pastoria City", "The Great Marsh, a Poke Mart and the Gym are here.", 0 },
 { "Collect the Macho Brace and Red Scarf", "Two houses in Pastoria City give you the Macho Brace and the Red Scarf.", 0 },
@@ -2852,6 +2858,7 @@ static const WStep wStep[] = {
 { "Reach Canalave City", "Canalave has a library and a harbor. The Gym is a steel gym.", 0 },
 { "Beat Byron: Mine Badge", "Steel gym. Fire, Fighting and Ground moves work well. Byron gives you TM91 Flash Cannon.", 6 },
 { "Get the Master Ball", "Cyrus hands you the Master Ball on the fourth floor of the Galactic HQ in Veilstone City at the end of that story. Save it for a legendary.", 0 },
+{ "Visit the three lakes", "Lake Verity, Lake Valor and Lake Acuity each have a Galactic event. The guardians wait in caverns by the lakes.", 0 },
 /* 7 Snowpoint */
 { "Beat Candice: Icicle Badge", "Ice gym in Snowpoint City. Fire, Fighting, Rock and Steel moves work well. Candice gives you TM72 Avalanche.", 7 },
 /* 8 Sunyshore */
@@ -2867,20 +2874,22 @@ static const WStep wStep[] = {
 { "Complete the Pokedex of Sinnoh", "Use the Pokedex page: it shows what you still need and where to find it.", 0 },
 { "Catch the lake guardians", "Uxie, Mesprit and Azelf wait in Acuity Cavern, Valor Cavern and the third lake cavern (all level 50).", 0 },
 { "Meet Giratina", "Giratina (Altered, level 47) is in the Turnback Cave Giratina room. Rotom, Heatran (level 50, Stark Mountain), Regigigas (Snowpoint Temple) and Darkrai (Newmoon Island) are other postgame targets.", 0 },
+{ "Visit the Old Chateau", "A level 20 Rotom is in a back room of the Old Chateau (Eterna Forest).", 0 },
+{ "Visit the Battle Frontier", "Battle Tower, Factory, Hall, Castle and Arcade open up after the story.", 0 },
 { "Explore the postgame", "The Battle Zone and the legendary Pokemon become available after the Hall of Fame.", 0 },
 };
 static const WChap wChap[] = {
     { "1 Twinleaf to Jubilife", 0, 7 },
     { "2 Oreburgh City", 7, 4 },
-    { "3 Floaroma and Eterna", 11, 6 },
-    { "4 Hearthome City", 17, 5 },
-    { "5 Veilstone City", 22, 4 },
-    { "6 Pastoria City", 26, 5 },
-    { "7 Canalave City", 31, 5 },
-    { "8 Snowpoint City", 36, 1 },
-    { "9 Sunyshore City", 37, 3 },
-    { "10 Elite Four", 40, 4 },
-    { "11 After the story", 44, 4 },
+    { "3 Floaroma and Eterna", 11, 8 },
+    { "4 Hearthome City", 19, 6 },
+    { "5 Veilstone City", 25, 6 },
+    { "6 Pastoria City", 31, 5 },
+    { "7 Canalave City", 36, 6 },
+    { "8 Snowpoint City", 42, 1 },
+    { "9 Sunyshore City", 43, 3 },
+    { "10 Elite Four", 46, 4 },
+    { "11 After the story", 50, 6 },
 };
 #define W_NSTEPS ((int)(sizeof wStep / sizeof wStep[0]))
 #define W_NCHAP ((int)(sizeof wChap / sizeof wChap[0]))
