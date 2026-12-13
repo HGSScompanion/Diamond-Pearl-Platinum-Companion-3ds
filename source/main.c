@@ -1,3 +1,4 @@
+#include "gen.h"
 #include <3ds.h>
 #include <citro2d.h>
 #include <stdio.h>
@@ -16,6 +17,7 @@
 /* group: 'A','B','C' for Pokemon, 0 for items.
    level: 0 for items.
    weight: 1-100, used for encounter-rate math. */
+#include "names.h"
 typedef struct {
     const char *name;
     int steps;
@@ -628,500 +630,14 @@ static unsigned long rd32(const unsigned char *p) {
 static unsigned rd16(const unsigned char *p) { return (unsigned)p[0] | ((unsigned)p[1] << 8); }
 
 /* English names of every Generation 1-4 species */
-static const char *const speciesNames[493] = {
-    "Bulbasaur", "Ivysaur", "Venusaur", "Charmander", "Charmeleon", "Charizard",
-    "Squirtle", "Wartortle", "Blastoise", "Caterpie", "Metapod", "Butterfree",
-    "Weedle", "Kakuna", "Beedrill", "Pidgey", "Pidgeotto", "Pidgeot",
-    "Rattata", "Raticate", "Spearow", "Fearow", "Ekans", "Arbok",
-    "Pikachu", "Raichu", "Sandshrew", "Sandslash", "Nidoran (F)", "Nidorina",
-    "Nidoqueen", "Nidoran (M)", "Nidorino", "Nidoking", "Clefairy", "Clefable",
-    "Vulpix", "Ninetales", "Jigglypuff", "Wigglytuff", "Zubat", "Golbat",
-    "Oddish", "Gloom", "Vileplume", "Paras", "Parasect", "Venonat",
-    "Venomoth", "Diglett", "Dugtrio", "Meowth", "Persian", "Psyduck",
-    "Golduck", "Mankey", "Primeape", "Growlithe", "Arcanine", "Poliwag",
-    "Poliwhirl", "Poliwrath", "Abra", "Kadabra", "Alakazam", "Machop",
-    "Machoke", "Machamp", "Bellsprout", "Weepinbell", "Victreebel", "Tentacool",
-    "Tentacruel", "Geodude", "Graveler", "Golem", "Ponyta", "Rapidash",
-    "Slowpoke", "Slowbro", "Magnemite", "Magneton", "Farfetch'd", "Doduo",
-    "Dodrio", "Seel", "Dewgong", "Grimer", "Muk", "Shellder",
-    "Cloyster", "Gastly", "Haunter", "Gengar", "Onix", "Drowzee",
-    "Hypno", "Krabby", "Kingler", "Voltorb", "Electrode", "Exeggcute",
-    "Exeggutor", "Cubone", "Marowak", "Hitmonlee", "Hitmonchan", "Lickitung",
-    "Koffing", "Weezing", "Rhyhorn", "Rhydon", "Chansey", "Tangela",
-    "Kangaskhan", "Horsea", "Seadra", "Goldeen", "Seaking", "Staryu",
-    "Starmie", "Mr. Mime", "Scyther", "Jynx", "Electabuzz", "Magmar",
-    "Pinsir", "Tauros", "Magikarp", "Gyarados", "Lapras", "Ditto",
-    "Eevee", "Vaporeon", "Jolteon", "Flareon", "Porygon", "Omanyte",
-    "Omastar", "Kabuto", "Kabutops", "Aerodactyl", "Snorlax", "Articuno",
-    "Zapdos", "Moltres", "Dratini", "Dragonair", "Dragonite", "Mewtwo",
-    "Mew", "Chikorita", "Bayleef", "Meganium", "Cyndaquil", "Quilava",
-    "Typhlosion", "Totodile", "Croconaw", "Feraligatr", "Sentret", "Furret",
-    "Hoothoot", "Noctowl", "Ledyba", "Ledian", "Spinarak", "Ariados",
-    "Crobat", "Chinchou", "Lanturn", "Pichu", "Cleffa", "Igglybuff",
-    "Togepi", "Togetic", "Natu", "Xatu", "Mareep", "Flaaffy",
-    "Ampharos", "Bellossom", "Marill", "Azumarill", "Sudowoodo", "Politoed",
-    "Hoppip", "Skiploom", "Jumpluff", "Aipom", "Sunkern", "Sunflora",
-    "Yanma", "Wooper", "Quagsire", "Espeon", "Umbreon", "Murkrow",
-    "Slowking", "Misdreavus", "Unown", "Wobbuffet", "Girafarig", "Pineco",
-    "Forretress", "Dunsparce", "Gligar", "Steelix", "Snubbull", "Granbull",
-    "Qwilfish", "Scizor", "Shuckle", "Heracross", "Sneasel", "Teddiursa",
-    "Ursaring", "Slugma", "Magcargo", "Swinub", "Piloswine", "Corsola",
-    "Remoraid", "Octillery", "Delibird", "Mantine", "Skarmory", "Houndour",
-    "Houndoom", "Kingdra", "Phanpy", "Donphan", "Porygon2", "Stantler",
-    "Smeargle", "Tyrogue", "Hitmontop", "Smoochum", "Elekid", "Magby",
-    "Miltank", "Blissey", "Raikou", "Entei", "Suicune", "Larvitar",
-    "Pupitar", "Tyranitar", "Lugia", "Ho-Oh", "Celebi", "Treecko",
-    "Grovyle", "Sceptile", "Torchic", "Combusken", "Blaziken", "Mudkip",
-    "Marshtomp", "Swampert", "Poochyena", "Mightyena", "Zigzagoon", "Linoone",
-    "Wurmple", "Silcoon", "Beautifly", "Cascoon", "Dustox", "Lotad",
-    "Lombre", "Ludicolo", "Seedot", "Nuzleaf", "Shiftry", "Taillow",
-    "Swellow", "Wingull", "Pelipper", "Ralts", "Kirlia", "Gardevoir",
-    "Surskit", "Masquerain", "Shroomish", "Breloom", "Slakoth", "Vigoroth",
-    "Slaking", "Nincada", "Ninjask", "Shedinja", "Whismur", "Loudred",
-    "Exploud", "Makuhita", "Hariyama", "Azurill", "Nosepass", "Skitty",
-    "Delcatty", "Sableye", "Mawile", "Aron", "Lairon", "Aggron",
-    "Meditite", "Medicham", "Electrike", "Manectric", "Plusle", "Minun",
-    "Volbeat", "Illumise", "Roselia", "Gulpin", "Swalot", "Carvanha",
-    "Sharpedo", "Wailmer", "Wailord", "Numel", "Camerupt", "Torkoal",
-    "Spoink", "Grumpig", "Spinda", "Trapinch", "Vibrava", "Flygon",
-    "Cacnea", "Cacturne", "Swablu", "Altaria", "Zangoose", "Seviper",
-    "Lunatone", "Solrock", "Barboach", "Whiscash", "Corphish", "Crawdaunt",
-    "Baltoy", "Claydol", "Lileep", "Cradily", "Anorith", "Armaldo",
-    "Feebas", "Milotic", "Castform", "Kecleon", "Shuppet", "Banette",
-    "Duskull", "Dusclops", "Tropius", "Chimecho", "Absol", "Wynaut",
-    "Snorunt", "Glalie", "Spheal", "Sealeo", "Walrein", "Clamperl",
-    "Huntail", "Gorebyss", "Relicanth", "Luvdisc", "Bagon", "Shelgon",
-    "Salamence", "Beldum", "Metang", "Metagross", "Regirock", "Regice",
-    "Registeel", "Latias", "Latios", "Kyogre", "Groudon", "Rayquaza",
-    "Jirachi", "Deoxys", "Turtwig", "Grotle", "Torterra", "Chimchar",
-    "Monferno", "Infernape", "Piplup", "Prinplup", "Empoleon", "Starly",
-    "Staravia", "Staraptor", "Bidoof", "Bibarel", "Kricketot", "Kricketune",
-    "Shinx", "Luxio", "Luxray", "Budew", "Roserade", "Cranidos",
-    "Rampardos", "Shieldon", "Bastiodon", "Burmy", "Wormadam", "Mothim",
-    "Combee", "Vespiquen", "Pachirisu", "Buizel", "Floatzel", "Cherubi",
-    "Cherrim", "Shellos", "Gastrodon", "Ambipom", "Drifloon", "Drifblim",
-    "Buneary", "Lopunny", "Mismagius", "Honchkrow", "Glameow", "Purugly",
-    "Chingling", "Stunky", "Skuntank", "Bronzor", "Bronzong", "Bonsly",
-    "Mime Jr.", "Happiny", "Chatot", "Spiritomb", "Gible", "Gabite",
-    "Garchomp", "Munchlax", "Riolu", "Lucario", "Hippopotas", "Hippowdon",
-    "Skorupi", "Drapion", "Croagunk", "Toxicroak", "Carnivine", "Finneon",
-    "Lumineon", "Mantyke", "Snover", "Abomasnow", "Weavile", "Magnezone",
-    "Lickilicky", "Rhyperior", "Tangrowth", "Electivire", "Magmortar", "Togekiss",
-    "Yanmega", "Leafeon", "Glaceon", "Gliscor", "Mamoswine", "Porygon-Z",
-    "Gallade", "Probopass", "Dusknoir", "Froslass", "Rotom", "Uxie",
-    "Mesprit", "Azelf", "Dialga", "Palkia", "Heatran", "Regigigas",
-    "Giratina", "Cresselia", "Phione", "Manaphy", "Darkrai", "Shaymin",
-    "Arceus",
-};
 
 static const char *dexNameOf(int sp) {
-    return (sp >= 1 && sp <= 493) ? speciesNames[sp - 1] : NULL;
+    return (sp >= 1 && sp <= NSPEC) ? speciesNames[sp - 1] : NULL;
 }
 
-static const char *const moveNames[468] = {
-    "---", "Pound", "Karate Chop", "Double Slap", "Comet Punch", "Mega Punch",
-    "Pay Day", "Fire Punch", "Ice Punch", "Thunder Punch", "Scratch", "Vise Grip",
-    "Guillotine", "Razor Wind", "Swords Dance", "Cut", "Gust", "Wing Attack",
-    "Whirlwind", "Fly", "Bind", "Slam", "Vine Whip", "Stomp",
-    "Double Kick", "Mega Kick", "Jump Kick", "Rolling Kick", "Sand Attack", "Headbutt",
-    "Horn Attack", "Fury Attack", "Horn Drill", "Tackle", "Body Slam", "Wrap",
-    "Take Down", "Thrash", "Double-Edge", "Tail Whip", "Poison Sting", "Twineedle",
-    "Pin Missile", "Leer", "Bite", "Growl", "Roar", "Sing",
-    "Supersonic", "Sonic Boom", "Disable", "Acid", "Ember", "Flamethrower",
-    "Mist", "Water Gun", "Hydro Pump", "Surf", "Ice Beam", "Blizzard",
-    "Psybeam", "Bubble Beam", "Aurora Beam", "Hyper Beam", "Peck", "Drill Peck",
-    "Submission", "Low Kick", "Counter", "Seismic Toss", "Strength", "Absorb",
-    "Mega Drain", "Leech Seed", "Growth", "Razor Leaf", "Solar Beam", "Poison Powder",
-    "Stun Spore", "Sleep Powder", "Petal Dance", "String Shot", "Dragon Rage", "Fire Spin",
-    "Thunder Shock", "Thunderbolt", "Thunder Wave", "Thunder", "Rock Throw", "Earthquake",
-    "Fissure", "Dig", "Toxic", "Confusion", "Psychic", "Hypnosis",
-    "Meditate", "Agility", "Quick Attack", "Rage", "Teleport", "Night Shade",
-    "Mimic", "Screech", "Double Team", "Recover", "Harden", "Minimize",
-    "Smokescreen", "Confuse Ray", "Withdraw", "Defense Curl", "Barrier", "Light Screen",
-    "Haze", "Reflect", "Focus Energy", "Bide", "Metronome", "Mirror Move",
-    "Self-Destruct", "Egg Bomb", "Lick", "Smog", "Sludge", "Bone Club",
-    "Fire Blast", "Waterfall", "Clamp", "Swift", "Skull Bash", "Spike Cannon",
-    "Constrict", "Amnesia", "Kinesis", "Soft-Boiled", "High Jump Kick", "Glare",
-    "Dream Eater", "Poison Gas", "Barrage", "Leech Life", "Lovely Kiss", "Sky Attack",
-    "Transform", "Bubble", "Dizzy Punch", "Spore", "Flash", "Psywave",
-    "Splash", "Acid Armor", "Crabhammer", "Explosion", "Fury Swipes", "Bonemerang",
-    "Rest", "Rock Slide", "Hyper Fang", "Sharpen", "Conversion", "Tri Attack",
-    "Super Fang", "Slash", "Substitute", "Struggle", "Sketch", "Triple Kick",
-    "Thief", "Spider Web", "Mind Reader", "Nightmare", "Flame Wheel", "Snore",
-    "Curse", "Flail", "Conversion 2", "Aeroblast", "Cotton Spore", "Reversal",
-    "Spite", "Powder Snow", "Protect", "Mach Punch", "Scary Face", "Feint Attack",
-    "Sweet Kiss", "Belly Drum", "Sludge Bomb", "Mud-Slap", "Octazooka", "Spikes",
-    "Zap Cannon", "Foresight", "Destiny Bond", "Perish Song", "Icy Wind", "Detect",
-    "Bone Rush", "Lock-On", "Outrage", "Sandstorm", "Giga Drain", "Endure",
-    "Charm", "Rollout", "False Swipe", "Swagger", "Milk Drink", "Spark",
-    "Fury Cutter", "Steel Wing", "Mean Look", "Attract", "Sleep Talk", "Heal Bell",
-    "Return", "Present", "Frustration", "Safeguard", "Pain Split", "Sacred Fire",
-    "Magnitude", "Dynamic Punch", "Megahorn", "Dragon Breath", "Baton Pass", "Encore",
-    "Pursuit", "Rapid Spin", "Sweet Scent", "Iron Tail", "Metal Claw", "Vital Throw",
-    "Morning Sun", "Synthesis", "Moonlight", "Hidden Power", "Cross Chop", "Twister",
-    "Rain Dance", "Sunny Day", "Crunch", "Mirror Coat", "Psych Up", "Extreme Speed",
-    "Ancient Power", "Shadow Ball", "Future Sight", "Rock Smash", "Whirlpool", "Beat Up",
-    "Fake Out", "Uproar", "Stockpile", "Spit Up", "Swallow", "Heat Wave",
-    "Hail", "Torment", "Flatter", "Will-O-Wisp", "Memento", "Facade",
-    "Focus Punch", "Smelling Salts", "Follow Me", "Nature Power", "Charge", "Taunt",
-    "Helping Hand", "Trick", "Role Play", "Wish", "Assist", "Ingrain",
-    "Superpower", "Magic Coat", "Recycle", "Revenge", "Brick Break", "Yawn",
-    "Knock Off", "Endeavor", "Eruption", "Skill Swap", "Imprison", "Refresh",
-    "Grudge", "Snatch", "Secret Power", "Dive", "Arm Thrust", "Camouflage",
-    "Tail Glow", "Luster Purge", "Mist Ball", "Feather Dance", "Teeter Dance", "Blaze Kick",
-    "Mud Sport", "Ice Ball", "Needle Arm", "Slack Off", "Hyper Voice", "Poison Fang",
-    "Crush Claw", "Blast Burn", "Hydro Cannon", "Meteor Mash", "Astonish", "Weather Ball",
-    "Aromatherapy", "Fake Tears", "Air Cutter", "Overheat", "Odor Sleuth", "Rock Tomb",
-    "Silver Wind", "Metal Sound", "Grass Whistle", "Tickle", "Cosmic Power", "Water Spout",
-    "Signal Beam", "Shadow Punch", "Extrasensory", "Sky Uppercut", "Sand Tomb", "Sheer Cold",
-    "Muddy Water", "Bullet Seed", "Aerial Ace", "Icicle Spear", "Iron Defense", "Block",
-    "Howl", "Dragon Claw", "Frenzy Plant", "Bulk Up", "Bounce", "Mud Shot",
-    "Poison Tail", "Covet", "Volt Tackle", "Magical Leaf", "Water Sport", "Calm Mind",
-    "Leaf Blade", "Dragon Dance", "Rock Blast", "Shock Wave", "Water Pulse", "Doom Desire",
-    "Psycho Boost", "Roost", "Gravity", "Miracle Eye", "Wake-Up Slap", "Hammer Arm",
-    "Gyro Ball", "Healing Wish", "Brine", "Natural Gift", "Feint", "Pluck",
-    "Tailwind", "Acupressure", "Metal Burst", "U-turn", "Close Combat", "Payback",
-    "Assurance", "Embargo", "Fling", "Psycho Shift", "Trump Card", "Heal Block",
-    "Wring Out", "Power Trick", "Gastro Acid", "Lucky Chant", "Me First", "Copycat",
-    "Power Swap", "Guard Swap", "Punishment", "Last Resort", "Worry Seed", "Sucker Punch",
-    "Toxic Spikes", "Heart Swap", "Aqua Ring", "Magnet Rise", "Flare Blitz", "Force Palm",
-    "Aura Sphere", "Rock Polish", "Poison Jab", "Dark Pulse", "Night Slash", "Aqua Tail",
-    "Seed Bomb", "Air Slash", "X-Scissor", "Bug Buzz", "Dragon Pulse", "Dragon Rush",
-    "Power Gem", "Drain Punch", "Vacuum Wave", "Focus Blast", "Energy Ball", "Brave Bird",
-    "Earth Power", "Switcheroo", "Giga Impact", "Nasty Plot", "Bullet Punch", "Avalanche",
-    "Ice Shard", "Shadow Claw", "Thunder Fang", "Ice Fang", "Fire Fang", "Shadow Sneak",
-    "Mud Bomb", "Psycho Cut", "Zen Headbutt", "Mirror Shot", "Flash Cannon", "Rock Climb",
-    "Defog", "Trick Room", "Draco Meteor", "Discharge", "Lava Plume", "Leaf Storm",
-    "Power Whip", "Rock Wrecker", "Cross Poison", "Gunk Shot", "Iron Head", "Magnet Bomb",
-    "Stone Edge", "Captivate", "Stealth Rock", "Grass Knot", "Chatter", "Judgment",
-    "Bug Bite", "Charge Beam", "Wood Hammer", "Aqua Jet", "Attack Order", "Defend Order",
-    "Heal Order", "Head Smash", "Double Hit", "Roar of Time", "Spacial Rend", "Lunar Dance",
-    "Crush Grip", "Magma Storm", "Dark Void", "Seed Flare", "Ominous Wind", "Shadow Force",
-};
 static int svBoxOk = 0;
 
 
-static const char *const abilityNames[319] = {
-    "",
-    "Stench",
-    "Drizzle",
-    "Speed Boost",
-    "Battle Armor",
-    "Sturdy",
-    "Damp",
-    "Limber",
-    "Sand Veil",
-    "Static",
-    "Volt Absorb",
-    "Water Absorb",
-    "Oblivious",
-    "Cloud Nine",
-    "Compound Eyes",
-    "Insomnia",
-    "Color Change",
-    "Immunity",
-    "Flash Fire",
-    "Shield Dust",
-    "Own Tempo",
-    "Suction Cups",
-    "Intimidate",
-    "Shadow Tag",
-    "Rough Skin",
-    "Wonder Guard",
-    "Levitate",
-    "Effect Spore",
-    "Synchronize",
-    "Clear Body",
-    "Natural Cure",
-    "Lightning Rod",
-    "Serene Grace",
-    "Swift Swim",
-    "Chlorophyll",
-    "Illuminate",
-    "Trace",
-    "Huge Power",
-    "Poison Point",
-    "Inner Focus",
-    "Magma Armor",
-    "Water Veil",
-    "Magnet Pull",
-    "Soundproof",
-    "Rain Dish",
-    "Sand Stream",
-    "Pressure",
-    "Thick Fat",
-    "Early Bird",
-    "Flame Body",
-    "Run Away",
-    "Keen Eye",
-    "Hyper Cutter",
-    "Pickup",
-    "Truant",
-    "Hustle",
-    "Cute Charm",
-    "Plus",
-    "Minus",
-    "Forecast",
-    "Sticky Hold",
-    "Shed Skin",
-    "Guts",
-    "Marvel Scale",
-    "Liquid Ooze",
-    "Overgrow",
-    "Blaze",
-    "Torrent",
-    "Swarm",
-    "Rock Head",
-    "Drought",
-    "Arena Trap",
-    "Vital Spirit",
-    "White Smoke",
-    "Pure Power",
-    "Shell Armor",
-    "Air Lock",
-    "Tangled Feet",
-    "Motor Drive",
-    "Rivalry",
-    "Steadfast",
-    "Snow Cloak",
-    "Gluttony",
-    "Anger Point",
-    "Unburden",
-    "Heatproof",
-    "Simple",
-    "Dry Skin",
-    "Download",
-    "Iron Fist",
-    "Poison Heal",
-    "Adaptability",
-    "Skill Link",
-    "Hydration",
-    "Solar Power",
-    "Quick Feet",
-    "Normalize",
-    "Sniper",
-    "Magic Guard",
-    "No Guard",
-    "Stall",
-    "Technician",
-    "Leaf Guard",
-    "Klutz",
-    "Mold Breaker",
-    "Super Luck",
-    "Aftermath",
-    "Anticipation",
-    "Forewarn",
-    "Unaware",
-    "Tinted Lens",
-    "Filter",
-    "Slow Start",
-    "Scrappy",
-    "Storm Drain",
-    "Ice Body",
-    "Solid Rock",
-    "Snow Warning",
-    "Honey Gather",
-    "Frisk",
-    "Reckless",
-    "Multitype",
-    "Flower Gift",
-    "Bad Dreams",
-    "Pickpocket",
-    "Sheer Force",
-    "Contrary",
-    "Unnerve",
-    "Defiant",
-    "Defeatist",
-    "Cursed Body",
-    "Healer",
-    "Friend Guard",
-    "Weak Armor",
-    "Heavy Metal",
-    "Light Metal",
-    "Multiscale",
-    "Toxic Boost",
-    "Flare Boost",
-    "Harvest",
-    "Telepathy",
-    "Moody",
-    "Overcoat",
-    "Poison Touch",
-    "Regenerator",
-    "Big Pecks",
-    "Sand Rush",
-    "Wonder Skin",
-    "Analytic",
-    "Illusion",
-    "Imposter",
-    "Infiltrator",
-    "Mummy",
-    "Moxie",
-    "Justified",
-    "Rattled",
-    "Magic Bounce",
-    "Sap Sipper",
-    "Prankster",
-    "Sand Force",
-    "Iron Barbs",
-    "Zen Mode",
-    "Victory Star",
-    "Turboblaze",
-    "Teravolt",
-    "Aroma Veil",
-    "Flower Veil",
-    "Cheek Pouch",
-    "Protean",
-    "Fur Coat",
-    "Magician",
-    "Bulletproof",
-    "Competitive",
-    "Strong Jaw",
-    "Refrigerate",
-    "Sweet Veil",
-    "Stance Change",
-    "Gale Wings",
-    "Mega Launcher",
-    "Grass Pelt",
-    "Symbiosis",
-    "Tough Claws",
-    "Pixilate",
-    "Gooey",
-    "Aerilate",
-    "Parental Bond",
-    "Dark Aura",
-    "Fairy Aura",
-    "Aura Break",
-    "Primordial Sea",
-    "Desolate Land",
-    "Delta Stream",
-    "Stamina",
-    "Wimp Out",
-    "Emergency Exit",
-    "Water Compaction",
-    "Merciless",
-    "Shields Down",
-    "Stakeout",
-    "Water Bubble",
-    "Steelworker",
-    "Berserk",
-    "Slush Rush",
-    "Long Reach",
-    "Liquid Voice",
-    "Triage",
-    "Galvanize",
-    "Surge Surfer",
-    "Schooling",
-    "Disguise",
-    "Battle Bond",
-    "Power Construct",
-    "Corrosion",
-    "Comatose",
-    "Queenly Majesty",
-    "Innards Out",
-    "Dancer",
-    "Battery",
-    "Fluffy",
-    "Dazzling",
-    "Soul-Heart",
-    "Tangling Hair",
-    "Receiver",
-    "Power of Alchemy",
-    "Beast Boost",
-    "RKS System",
-    "Electric Surge",
-    "Psychic Surge",
-    "Misty Surge",
-    "Grassy Surge",
-    "Full Metal Body",
-    "Shadow Shield",
-    "Prism Armor",
-    "Neuroforce",
-    "Intrepid Sword",
-    "Dauntless Shield",
-    "Libero",
-    "Ball Fetch",
-    "Cotton Down",
-    "Propeller Tail",
-    "Mirror Armor",
-    "Gulp Missile",
-    "Stalwart",
-    "Steam Engine",
-    "Punk Rock",
-    "Sand Spit",
-    "Ice Scales",
-    "Ripen",
-    "Ice Face",
-    "Power Spot",
-    "Mimicry",
-    "Screen Cleaner",
-    "Steely Spirit",
-    "Perish Body",
-    "Wandering Spirit",
-    "Gorilla Tactics",
-    "Neutralizing Gas",
-    "Pastel Veil",
-    "Hunger Switch",
-    "Quick Draw",
-    "Unseen Fist",
-    "Curious Medicine",
-    "Transistor",
-    "Dragons Maw",
-    "Chilling Neigh",
-    "Grim Neigh",
-    "As One",
-    "As One",
-    "Lingering Aroma",
-    "Seed Sower",
-    "Thermal Exchange",
-    "Anger Shell",
-    "Purifying Salt",
-    "Well-Baked Body",
-    "Wind Rider",
-    "Guard Dog",
-    "Rocky Payload",
-    "Wind Power",
-    "Zero to Hero",
-    "Commander",
-    "Electromorphosis",
-    "Protosynthesis",
-    "Quark Drive",
-    "Good as Gold",
-    "Vessel of Ruin",
-    "Sword of Ruin",
-    "Tablets of Ruin",
-    "Beads of Ruin",
-    "Orichalcum Pulse",
-    "Hadron Engine",
-    "Opportunist",
-    "Cud Chew",
-    "Sharpness",
-    "Supreme Overlord",
-    "Costar",
-    "Toxic Debris",
-    "Armor Tail",
-    "Earth Eater",
-    "Mycelium Might",
-    "Hospitality",
-    "Minds Eye",
-    "Embody Aspect",
-    "Embody Aspect",
-    "Embody Aspect",
-    "Embody Aspect",
-    "Toxic Chain",
-    "Supersweet Syrup",
-    "Tera Shift",
-    "Tera Shell",
-    "Teraform Zero",
-    "Poison Puppeteer",
-    "Piercing Drill",
-    "Dragonize",
-    "Eelevate",
-    "Mega Sol",
-    "Fire Mane",
-    "Spicy Spray",
-    "Aura Guard",
-    "Special Order"
-};
 
 
 /* --- Pokemon (PK4) --- */
@@ -1221,7 +737,7 @@ static int pk4Decode(const unsigned char *p, int party, Mon *m) {
         for (int j = 0; j != 16; j++) pl[b * 16 + j] = w[i * 16 + j];
     }
     m->species = (int)pl[0];
-    if (m->species < 1 || m->species > 493) return 0;
+    if (m->species < 1 || m->species > NSPEC) return 0;
     m->item = (int)pl[1];
     m->shiny = (((pl[2] ^ pl[3]) ^ (pid >> 16) ^ (pid & 0xFFFF)) & 0xFFFF) < 8;
     m->exp = (unsigned long)pl[4] | ((unsigned long)pl[5] << 16);
@@ -1284,7 +800,7 @@ static int dexFormCount(const unsigned char *d, int ofs, int bits, int n, int is
 typedef struct { const char *name; short x, y; unsigned char kind, region; unsigned short first, n; } MapLoc;
 
 typedef struct { unsigned short sp; unsigned char lo, hi, rate, method, vt, cond, area; } MapEnc;
-#include "dppt_data.h"
+#include "game_data.h"
 
 
 /* time of day for the pictures: 0 Auto (3DS clock), 1 Morning, 2 Day, 3 Evening, 4 Night */
@@ -1321,7 +837,7 @@ static u8 *dxSprTab = NULL;
           /* slot table of dexspr.bin: 20 bytes per slot */
 static int dxNSlots = 0;
 
-static short dxSlotFirst[495], dxSlotN[495], dxPre[495];
+static short dxSlotFirst[(NSPEC + 2)], dxSlotN[(NSPEC + 2)], dxPre[(NSPEC + 2)];
 
 static C3D_Tex dxTex[2];
 
@@ -1345,13 +861,14 @@ static u32 dxTypeCol(int t) {
 static u16 dxRd16(const u8 *p) { return (u16)(p[0] | (p[1] << 8)); }
 
 static const u8 *dxRec(int sp) {
-    if (!dxBin || sp < 1 || sp > 493) return NULL;
-    return dxBin + 10 + 4 * 493 + (size_t)(dxBin[10 + 4 * (sp - 1)] | (dxBin[11 + 4 * (sp - 1)] << 8) | (dxBin[12 + 4 * (sp - 1)] << 16) | ((size_t)dxBin[13 + 4 * (sp - 1)] << 24));
+    if (!dxBin || sp < 1 || sp > NSPEC) return NULL;
+    return dxBin + 10 + 4 * NSPEC + (size_t)(dxBin[10 + 4 * (sp - 1)] | (dxBin[11 + 4 * (sp - 1)] << 8) | (dxBin[12 + 4 * (sp - 1)] << 16) | ((size_t)dxBin[13 + 4 * (sp - 1)] << 24));
 }
 
+static int dxAb(const u8 *r, int a) { return a < 2 ? r[8 + a] : (r[18] >> 4) | ((r[19] >> 4) << 4); }
 static const u8 *dxTmList(void) { return dxBin + (dxBin[6] | (dxBin[7] << 8) | (dxBin[8] << 16) | ((size_t)dxBin[9] << 24)); }
 
-static const u8 *dxMoveTab(void) { return dxTmList() + 200; }
+static const u8 *dxMoveTab(void) { return dxTmList() + 2 * NTMS; }
 
 /* offsets inside a record */
 #define DX_LVL 37
@@ -1371,9 +888,9 @@ static int dxLoad(void) {
     fclose(f);
     dxBin = b; dxLen = (size_t)n;
     memset(dxPre, 0, sizeof dxPre);
-    for (int sp = 1; sp <= 493; sp++) {
+    for (int sp = 1; sp <= NSPEC; sp++) {
         int ne; const u8 *e = dxEvos(dxRec(sp), &ne);
-        for (int i = 0; i != ne; i++) { int t = dxRd16(e); if (t >= 1 && t <= 493 && !dxPre[t]) dxPre[t] = (short)sp; e += 3 + e[2]; }
+        for (int i = 0; i != ne; i++) { int t = dxRd16(e); if (t >= 1 && t <= NSPEC && !dxPre[t]) dxPre[t] = (short)sp; e += 3 + e[2]; }
     }
     f = fopen(DEXSPR_FILE, "rb");
     memset(dxSlotFirst, 0, sizeof dxSlotFirst); memset(dxSlotN, 0, sizeof dxSlotN);
@@ -1384,7 +901,7 @@ static int dxLoad(void) {
             u8 *t = (u8 *)malloc((size_t)ns * 20);
             if (t && fread(t, 1, (size_t)ns * 20, f) == (size_t)ns * 20) {
                 dxSprTab = t; dxNSlots = ns;
-                for (int i = 0; i != ns; i++) { int sp = t[i * 20] | (t[i * 20 + 1] << 8); if (sp < 1 || sp > 493) continue; if (!dxSlotN[sp]) dxSlotFirst[sp] = (short)i; dxSlotN[sp]++; }
+                for (int i = 0; i != ns; i++) { int sp = t[i * 20] | (t[i * 20 + 1] << 8); if (sp < 1 || sp > NSPEC) continue; if (!dxSlotN[sp]) dxSlotFirst[sp] = (short)i; dxSlotN[sp]++; }
             } else free(t);
         }
         fclose(f);
@@ -1455,12 +972,12 @@ static const char *dxSlotLabel(int slot) {
 }
 
 /* version of the wild encounters: 1 HG only, 2 SS only, 3 both, 0 not wild */
-static unsigned char dxVerC[495], dxVerOk;
+static unsigned char dxVerC[(NSPEC + 2)], dxVerOk;
 
 static int dxVersion(int sp) {
-    if (sp < 0 || sp > 493) return 0;
+    if (sp < 0 || sp > NSPEC) return 0;
     if (!dxVerOk) {                                   /* one pass over mapEnc, then a table lookup */
-        for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp <= 493) dxVerC[mapEnc[i].sp] |= mapEnc[i].vt & 3 ? (mapEnc[i].vt & 3) : 3;
+        for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp <= NSPEC) dxVerC[mapEnc[i].sp] |= mapEnc[i].vt & 3 ? (mapEnc[i].vt & 3) : 3;
         dxVerOk = 1;
     }
     return dxVerC[sp];
@@ -1491,9 +1008,9 @@ static void dxAdd(u32 col, int hdr, const char *l, const char *fmt, ...) {
 
 static void dxMoveRow(u32 col, const char *pre, int mv) {
     char l[56];
-    snprintf(l, sizeof l, "%s%s", pre, mv > 0 && mv < 468 ? moveNames[mv] : "?");
+    snprintf(l, sizeof l, "%s%s", pre, mv > 0 && mv < (NMOVE + 1) ? moveNames[mv] : "?");
     const u8 *m = dxMoveTab() + 5 * mv;
-    if (mv > 0 && mv < 468) {
+    if (mv > 0 && mv < (NMOVE + 1)) {
         char pw[8], ac[8];
         if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-");
         if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
@@ -1514,7 +1031,7 @@ static void dxFamily(int sp, int depth, int from) {
         char tx[48]; memcpy(tx, e + 3, n < 47 ? n : 47); tx[n < 47 ? n : 47] = 0;
         snprintf(l, sizeof l, "%*s-> %s", depth * 2 + 1, "", tx);
         dxAdd(cDim, 0, l, NULL);
-        if (t >= 1 && t <= 493) dxFamily(t, depth + 1, 1);
+        if (t >= 1 && t <= NSPEC) dxFamily(t, depth + 1, 1);
         e += 3 + n;
     }
 }
@@ -1525,21 +1042,21 @@ static int dxFlvTried = 0;
 
 /* kind: 0 HeartGold entry, 1 SoulSilver entry, 2 move, 3 ability */
 static const char *dxFlvTxt(int kind, int i) {
-    static const int base[4] = { 0, 494, 988, 1456 }, cnt[4] = { 494, 494, 468, 124 };
+    static const int base[4] = { 0, (NSPEC + 1), (2 * (NSPEC + 1)), (2 * (NSPEC + 1) + NMOVE + 1) }, cnt[4] = { (NSPEC + 1), (NSPEC + 1), (NMOVE + 1), (NABIL + 1) };
     if (!dxFlvTried) {
         dxFlvTried = 1;
         FILE *f = fopen(DEXFLV_FILE, "rb");
         if (f) {
             fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
             u8 *b = (u8 *)malloc((size_t)n);
-            if (b && fread(b, 1, (size_t)n, f) == (size_t)n && n > 10 + 4 * 1580 && !memcmp(b, "DFL1", 4)) dxFlv = b; else free(b);
+            if (b && fread(b, 1, (size_t)n, f) == (size_t)n && n > 10 + 4 * NFLV && !memcmp(b, "DFL1", 4)) dxFlv = b; else free(b);
             fclose(f);
         }
     }
     if (!dxFlv || kind < 0 || kind > 3 || i < 0 || i >= cnt[kind]) return "";
     const u8 *t = dxFlv + 10 + 4 * (base[kind] + i);
     u32 o = (u32)(t[0] | (t[1] << 8) | (t[2] << 16) | ((u32)t[3] << 24));
-    return (const char *)(dxFlv + 10 + 4 * 1580 + o);
+    return (const char *)(dxFlv + 10 + 4 * NFLV + o);
 }
 
 /* adds text broken into rows of at most w characters */
@@ -1631,8 +1148,8 @@ static void dxBuildMatch(const u8 *r) {
     for (int k = 0; k != 5; k++) if (g[ordr[k]]) { dxAdd(k < 2 ? cRed : k == 4 ? cCyan : cGC, 0, hd[k], NULL); dxTypeRow(cText, "  ", g[ordr[k]]); any = 1; }
     if (!any) dxAdd(cDim, 0, "Takes normal damage from everything.", NULL);
     int shown = 0;
-    for (int a = 0; a != 2; a++) {
-        int id = r[8 + a];
+    for (int a = 0; a != DXAB; a++) {
+        int id = dxAb(r, a);
         if (!id || (a && id == r[8])) continue;
         const char *tx = NULL;
         if (dxAbilIs(id, "Levitate")) tx = "Immune to Ground moves.";
@@ -1675,7 +1192,7 @@ static void dxBuildBreed(const u8 *r) {
         if (gi && g2 == g1) break;
         int n = 0, hdr = dxN;
         dxAdd(cCyan, 1, dxEggName[grp], NULL);
-        for (int sp = 1; sp <= 493; sp++) {
+        for (int sp = 1; sp <= NSPEC; sp++) {
             const u8 *o = dxRec(sp);
             if (sp == dxSel || o[14] == 255) continue;
             if ((o[18] & 15) != grp && (o[19] & 15) != grp) continue;
@@ -1690,22 +1207,22 @@ static void dxBuildBreed(const u8 *r) {
     }
 }
 
-static unsigned char dxEff[495];
+static unsigned char dxEff[(NSPEC + 2)];
 
 /* how a Pokemon is obtained in DPPt: 1 wild, 2 static encounter, 4 gift, 8 in-game trade, 16 roaming, 32 event (Ranger) */
 static int dxWalkerHas(int sp) { (void)sp; return 0; }
 
-static unsigned char dxHowC[495], dxHowOk;
+static unsigned char dxHowC[(NSPEC + 2)], dxHowOk;
 
 static int dxHowBits(int sp) {
-    if (sp < 0 || sp > 493) return 0;
+    if (sp < 0 || sp > NSPEC) return 0;
     if (!dxHowOk) {                                   /* one pass over mapEnc and the courses, then a table lookup */
         for (int i = 0; i != NUM_MAPENC; i++) {
             int q = mapEnc[i].sp, m = mapEnc[i].method;
-            if (q > 493) continue;
+            if (q > NSPEC) continue;
             dxHowC[q] |= m <= 8 ? 1 : m == 9 ? 16 : (m == 10 || m == 11 || m == 12) ? 2 : (m == 13 || m == 14) ? 4 : m == 15 ? 8 : 32;
         }
-        for (int q = 1; q <= 493; q++) if (dxWalkerHas(q)) dxHowC[q] |= 64;
+        for (int q = 1; q <= NSPEC; q++) if (dxWalkerHas(q)) dxHowC[q] |= 64;
         dxHowOk = 1;
     }
     return dxHowC[sp];
@@ -1725,14 +1242,14 @@ static void dxBuildPg(void) {
           else if (!strcmp(hg, ss)) dxWrap(cText, hg, 52);
           else { dxAdd(cRed, 0, "Diamond", NULL); dxWrap(cText, hg, 52); dxAdd(cGC, 0, "Pearl", NULL); dxWrap(cText, ss, 52); } }
         dxAdd(cGold, 1, "ABILITIES", NULL);
-        for (int a = 0; a != 2; a++) {
-            if (a && r[8 + a] == r[8]) continue;
-            if (r[8 + a]) { dxAct = 2; dxActId = r[8 + a]; dxAdd(cText, 0, abilityNames[r[8 + a]], a ? "ability 2" : "ability 1"); }
+        for (int a = 0; a != DXAB; a++) {
+            if (a && a < 2 && dxAb(r, a) == r[8]) continue;
+            if (dxAb(r, a)) { dxAct = 2; dxActId = dxAb(r, a); dxAdd(cText, 0, abilityNames[dxAb(r, a)], a == 2 ? "hidden ability" : a ? "ability 2" : "ability 1"); }
         }
         if (!r[8] && !r[9]) dxAdd(cDim, 0, "None", NULL);
         dxAdd(cGold, 1, "BREEDING", NULL);
         if (r[14] == 255) dxAdd(cText, 0, "Gender", "none"); else dxAdd(cText, 0, "Gender", "%d%% male  %d%% female", (254 - r[14]) * 1000 / 2540, r[14] * 1000 / 2540);
-        dxAdd(cText, 0, "Egg groups", "%s%s%s", dxEggName[r[18] & 15], r[19] != r[18] ? " / " : "", r[19] != r[18] ? dxEggName[r[19] & 15] : "");
+        dxAdd(cText, 0, "Egg groups", "%s%s%s", dxEggName[r[18] & 15], (r[19] & 15) != (r[18] & 15) ? " / " : "", (r[19] & 15) != (r[18] & 15) ? dxEggName[r[19] & 15] : "");
         dxAdd(cText, 0, "Egg steps to hatch", "%d", (r[15] + 1) * 255);
         dxAdd(cGold, 1, "TRAINING", NULL);
         dxAdd(cText, 0, "Catch rate", "%d", r[10]);
@@ -1754,11 +1271,11 @@ static void dxBuildPg(void) {
         if (!n) dxAdd(cDim, 0, "None", NULL);
         const u8 *tm = dxTmList();
         int c = 0;
-        for (int i = 0; i != 100; i++) if ((r[24 + i / 8] >> (i % 8)) & 1) c++;
+        for (int i = 0; i != NTMS; i++) if ((r[24 + i / 8] >> (i % 8)) & 1) c++;
         dxAdd(cGold, 1, "TM / HM MOVES", "%d", c);
-        for (int i = 0; i != 100; i++) if ((r[24 + i / 8] >> (i % 8)) & 1) {
+        for (int i = 0; i != NTMS; i++) if ((r[24 + i / 8] >> (i % 8)) & 1) {
             char pre[16];
-            if (i < 92) snprintf(pre, sizeof pre, "TM%02d  ", i + 1); else snprintf(pre, sizeof pre, "HM%02d  ", i - 91);
+            if (i < NTM) snprintf(pre, sizeof pre, "TM%02d  ", i + 1); else snprintf(pre, sizeof pre, "HM%02d  ", i - (NTM - 1));
             dxMoveRow(cText, pre, dxRd16(tm + 2 * i));
         }
         if (!c) dxAdd(cDim, 0, "None", NULL);
@@ -1872,31 +1389,31 @@ static void dxObtLoad(void) {
     if (nl > 600) { free(b); return; }
     const u8 *p = b + 10;
     for (int i = 0; i != nl; i++) { dxLocStr[i] = p; p += 1 + p[0]; }
-    dxObtOff = b + 10 + sl; dxObtBody = dxObtOff + 4 * 493; dxObt = b; dxObtN = nl;
+    dxObtOff = b + 10 + sl; dxObtBody = dxObtOff + 4 * NSPEC; dxObt = b; dxObtN = nl;
 }
 
 static void dxEffort(void) {
-    for (int i = 0; i != 495; i++) dxEff[i] = 255;
-    for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp >= 1 && mapEnc[i].sp <= 493) dxEff[mapEnc[i].sp] = 10;
-    for (int sp = 1; sp <= 493; sp++) if (dxEff[sp] > 11 && dxWalkerHas(sp)) dxEff[sp] = 11;
-    if (dxObt) for (int sp = 1; sp <= 493; sp++) {
+    for (int i = 0; i != (NSPEC + 2); i++) dxEff[i] = 255;
+    for (int i = 0; i != NUM_MAPENC; i++) if (mapEnc[i].sp >= 1 && mapEnc[i].sp <= NSPEC) dxEff[mapEnc[i].sp] = 10;
+    for (int sp = 1; sp <= NSPEC; sp++) if (dxEff[sp] > 11 && dxWalkerHas(sp)) dxEff[sp] = 11;
+    if (dxObt) for (int sp = 1; sp <= NSPEC; sp++) {
         int n; const u8 *e = dxObtList(sp, &n);
         for (int i = 0; i != n; i++) { int ef = dxEntryEffort(e[6 * i], e[6 * i + 1]); if (ef < dxEff[sp]) dxEff[sp] = (unsigned char)ef; }
     }
     for (int pass = 0; pass != 8; pass++) {
-        for (int sp = 1; sp <= 493; sp++) {
+        for (int sp = 1; sp <= NSPEC; sp++) {
             if (dxEff[sp] == 255) continue;
             int ne; const u8 *e = dxEvos(dxRec(sp), &ne);
             for (int i = 0; i != ne; i++) {
                 int t = dxRd16(e);
-                if (t >= 1 && t <= 493) { int c = dxEff[sp] + 2 + (!strncmp((const char *)e + 3, "Trade", 5) ? 3 : 0); if (c < dxEff[t]) dxEff[t] = (unsigned char)(c > 254 ? 254 : c); }
+                if (t >= 1 && t <= NSPEC) { int c = dxEff[sp] + 2 + (!strncmp((const char *)e + 3, "Trade", 5) ? 3 : 0); if (c < dxEff[t]) dxEff[t] = (unsigned char)(c > 254 ? 254 : c); }
                 e += 3 + e[2];
             }
         }
-        for (int sp = 1; sp <= 493; sp++) {          /* a baby is bred from its evolved form */
+        for (int sp = 1; sp <= NSPEC; sp++) {          /* a baby is bred from its evolved form */
             if (dxPre[sp]) continue;
             int ne; const u8 *e = dxEvos(dxRec(sp), &ne);
-            for (int i = 0; i != ne; i++) { int t = dxRd16(e); if (t >= 1 && t <= 493 && dxEff[t] != 255 && dxEff[t] + 3 < dxEff[sp] && dxEff[sp] > 10) dxEff[sp] = (unsigned char)(dxEff[t] + 3); e += 3 + e[2]; }
+            for (int i = 0; i != ne; i++) { int t = dxRd16(e); if (t >= 1 && t <= NSPEC && dxEff[t] != 255 && dxEff[t] + 3 < dxEff[sp] && dxEff[sp] > 10) dxEff[sp] = (unsigned char)(dxEff[t] + 3); e += 3 + e[2]; }
         }
     }
 }
@@ -2006,9 +1523,9 @@ static const unsigned short dxJoSp[256] = {152,153,154,155,156,157,158,159,160,1
 
 static int dxRegion = 0;
    /* 0 National dex, 1 HGSS (Johto) dex */
-static short dxJoNo[494];
+static short dxJoNo[(NSPEC + 1)];
 
-static int dxCount(void) { return dxRegion ? 256 : 493; }
+static int dxCount(void) { return dxRegion ? 256 : NSPEC; }
 
 static int dxSpAt(int pos) { return dxRegion ? dxJoSp[pos - 1] : pos; }
 
@@ -2020,7 +1537,7 @@ static int dxPosOf(int sp) {
 
 static int dxNo(int sp) { return dxRegion ? dxPosOf(sp) : sp; }
 
-static short dxList[500];
+static short dxList[NSPEC + 1];
 
 static int dxLN = 0;
 
@@ -2035,7 +1552,7 @@ static void dxTop(const char *fmt, ...) {
 
 /* ---- marks (checklist) and settings ---- */
 #define DX_MARKS SAVE_DIR "/dexmarks.cfg"
-static u8 dxMark[494];
+static u8 dxMark[(NSPEC + 1)];
             /* bit 0 want to catch, bit 1 on my team */
 static int dxMyVer = 0;
            /* 0 either, 1 HeartGold, 2 SoulSilver */
@@ -2048,20 +1565,20 @@ static void dxMarksLoad(void) {
     if (!f) return;
     int v = fgetc(f);
     if (v >= 0 && v <= 2) dxMyVer = v;
-    if (fread(dxMark + 1, 1, 493, f) != 493) memset(dxMark, 0, sizeof dxMark);
-    for (int i = 0; i != 494; i++) dxMark[i] &= 3;
+    if (fread(dxMark + 1, 1, NSPEC, f) != NSPEC) memset(dxMark, 0, sizeof dxMark);
+    for (int i = 0; i != (NSPEC + 1); i++) dxMark[i] &= 3;
     fclose(f);
 }
 
 static void dxMarksSave(void) {
     FILE *f = fopen(DX_MARKS, "wb");
     if (!f) return;
-    fputc(dxMyVer, f); fwrite(dxMark + 1, 1, 493, f); fclose(f);
+    fputc(dxMyVer, f); fwrite(dxMark + 1, 1, NSPEC, f); fclose(f);
 }
 
-static int dxCaught(int sp) { if (!svGen || sp < 1 || sp > 493) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + (i >> 3)] >> (i & 7)) & 1; }
+static int dxCaught(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + (i >> 3)] >> (i & 7)) & 1; }
 
-static int dxSeen(int sp) { if (!svGen || sp < 1 || sp > 493) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + 0x40 + (i >> 3)] >> (i & 7)) & 1; }
+static int dxSeen(int sp) { if (!svGen || sp < 1 || sp > NSPEC) return 0; int i = sp - 1; return (svGen[HG_DEX + 4 + 0x40 + (i >> 3)] >> (i & 7)) & 1; }
 
 static const char *const dxFiltName[29] = { "All", "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark",
     "Diamond exclusives", "Pearl exclusives", "Wild in Sinnoh", "Not found in Sinnoh", "Want to catch", "On my team",
@@ -2202,7 +1719,7 @@ static void dxCurFix(void) {
 
 /* ---- party and boxes: what the save really holds ---- */
 static void dxOwned(u8 *own) {
-    memset(own, 0, 494);
+    memset(own, 0, (NSPEC + 1));
     if (!svGen) return;
     int n = svGen[0x94]; if (n > 6) n = 6;
     for (int i = 0; i != n; i++) { Mon m; if (pk4Decode(svGen + 0x98 + 236 * i, 1, &m) && !m.egg && m.species >= 1 && m.species <= 493) own[m.species] = (u8)(own[m.species] < 250 ? own[m.species] + 1 : 250); }
@@ -2228,7 +1745,7 @@ static int dxNameMatch(const char *nm, const char *q) {   /* 2 starts with, 1 co
 
 static int dxFindSpecies(const char *q) {
     int best = 0, bs = 0;
-    for (int sp = 1; sp <= 493; sp++) { int m = dxNameMatch(dexNameOf(sp), q); if (m > bs) { bs = m; best = sp; if (m == 2) break; } }
+    for (int sp = 1; sp <= NSPEC; sp++) { int m = dxNameMatch(dexNameOf(sp), q); if (m > bs) { bs = m; best = sp; if (m == 2) break; } }
     return best;
 }
 
@@ -2240,7 +1757,7 @@ static void dxSearchSpecies(const char *q) {
 }
 
 /* ---- move and ability ordering ---- */
-static short dxMvOrd[467], dxAbOrd[123];
+static short dxMvOrd[NMOVE], dxAbOrd[NABIL];
 
 static int dxOrdDone = 0;
 
@@ -2251,10 +1768,10 @@ static int dxCmpAb(const void *a, const void *b) { return strcasecmp(abilityName
 static void dxOrdInit(void) {
     if (dxOrdDone) return;
     dxOrdDone = 1;
-    for (int i = 0; i != 467; i++) dxMvOrd[i] = (short)(i + 1);
-    for (int i = 0; i != 123; i++) dxAbOrd[i] = (short)(i + 1);
-    qsort(dxMvOrd, 467, sizeof dxMvOrd[0], dxCmpMv);
-    qsort(dxAbOrd, 123, sizeof dxAbOrd[0], dxCmpAb);
+    for (int i = 0; i != NMOVE; i++) dxMvOrd[i] = (short)(i + 1);
+    for (int i = 0; i != NABIL; i++) dxAbOrd[i] = (short)(i + 1);
+    qsort(dxMvOrd, NMOVE, sizeof dxMvOrd[0], dxCmpMv);
+    qsort(dxAbOrd, NABIL, sizeof dxAbOrd[0], dxCmpAb);
 }
 
 static void dxMvStats(char *o, size_t n, int mv) {
@@ -2295,7 +1812,7 @@ static void dxBuildFilterMenu(void) {
 static void dxBuildMoveList(void) {
     dxOrdInit();
     int n = 0;
-    for (int i = 0; i != 467; i++) {
+    for (int i = 0; i != NMOVE; i++) {
         int mv = dxMvOrd[i];
         const u8 *m = dxMoveTab() + 5 * mv;
         if (dxMvType >= 0 && m[0] != dxMvType) continue;
@@ -2308,12 +1825,12 @@ static void dxBuildMoveList(void) {
 
 static void dxBuildAbilList(void) {
     dxOrdInit();
-    for (int i = 0; i != 123; i++) { int a = dxAbOrd[i]; dxAct = 2; dxActId = a; dxAdd(cText, 0, abilityNames[a], NULL); }
+    for (int i = 0; i != NABIL; i++) { int a = dxAbOrd[i]; dxAct = 2; dxActId = a; dxAdd(cText, 0, abilityNames[a], NULL); }
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "ABILITY DEX (123)");
 }
 
 static void dxBuildMoveDet(int mv) {
-    if (mv < 1 || mv > 467) return;
+    if (mv < 1 || mv > NMOVE) return;
     const u8 *m = dxMoveTab() + 5 * mv;
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "%s", moveNames[mv]);
     dxTopN = 0;
@@ -2325,12 +1842,12 @@ static void dxBuildMoveDet(int mv) {
     dxWrap(cText, dxFlvTxt(2, mv), 52);
     const u8 *tm = dxTmList();
     int tmi = -1;
-    for (int i = 0; i != 100; i++) if (dxRd16(tm + 2 * i) == mv) tmi = i;
-    if (tmi >= 0) { char t[24]; if (tmi < 92) snprintf(t, sizeof t, "TM%02d", tmi + 1); else snprintf(t, sizeof t, "HM%02d", tmi - 91); dxAdd(cText, 0, "Taught by", "%s", t); }
+    for (int i = 0; i != NTMS; i++) if (dxRd16(tm + 2 * i) == mv) tmi = i;
+    if (tmi >= 0) { char t[24]; if (tmi < NTM) snprintf(t, sizeof t, "TM%02d", tmi + 1); else snprintf(t, sizeof t, "HM%02d", tmi - (NTM - 1)); dxAdd(cText, 0, "Taught by", "%s", t); }
     for (int pass = 0; pass != 3; pass++) {
         int hdr = dxN, n = 0;
         dxAdd(cGold, 1, pass == 0 ? "LEARNED BY LEVEL UP" : pass == 1 ? "LEARNED BY TM / HM" : "LEARNED BY BREEDING (EGG MOVE)", NULL);
-        for (int sp = 1; sp <= 493; sp++) {
+        for (int sp = 1; sp <= NSPEC; sp++) {
             const u8 *r = dxRec(sp);
             char rt[40] = "";
             int has = 0;
@@ -2349,7 +1866,7 @@ static void dxBuildMoveDet(int mv) {
 }
 
 static void dxBuildAbilDet(int ab) {
-    if (ab < 1 || ab > 123) return;
+    if (ab < 1 || ab > NABIL) return;
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "%s", abilityNames[ab]);
     dxTopN = 0;
     dxTop("%s", abilityNames[ab]);
@@ -2357,12 +1874,12 @@ static void dxBuildAbilDet(int ab) {
     dxWrap(cText, dxFlvTxt(3, ab), 52);
     int hdr = dxN, n = 0;
     dxAdd(cGold, 1, "POKEMON WITH THIS ABILITY", NULL);
-    for (int sp = 1; sp <= 493; sp++) {
+    for (int sp = 1; sp <= NSPEC; sp++) {
         const u8 *r = dxRec(sp);
-        if (r[8] != ab && r[9] != ab) continue;
+        if (r[8] != ab && r[9] != ab && !(DXAB > 2 && dxAb(r, 2) == ab)) continue;
         char l[56]; snprintf(l, sizeof l, "#%03d  %s", sp, dexNameOf(sp));
         dxAct = 3; dxActId = sp;
-        dxAdd(dxSave && dxCaught(sp) ? cGC : cText, 0, l, "%s", r[8] == ab && r[9] == ab ? "both" : r[8] == ab ? "ability 1" : "ability 2");
+        dxAdd(dxSave && dxCaught(sp) ? cGC : cText, 0, l, "%s", r[8] == ab && r[9] == ab ? "both" : r[8] == ab ? "ability 1" : r[9] == ab ? "ability 2" : "hidden");
         n++;
     }
     snprintf(dxr[hdr].r, sizeof dxr[hdr].r, "%d", n);
@@ -2371,19 +1888,19 @@ static void dxBuildAbilDet(int ab) {
 static void dxBuildChecklist(void) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "CATCH CHECKLIST");
     int want = 0, done = 0;
-    for (int sp = 1; sp <= 493; sp++) if (dxMark[sp] & 1) { want++; if (dxCaught(sp)) done++; }
+    for (int sp = 1; sp <= NSPEC; sp++) if (dxMark[sp] & 1) { want++; if (dxCaught(sp)) done++; }
     dxTopN = 0;
     dxTop("Catch checklist");
     dxTop("%d on the list%s", want, dxSave ? "" : "");
     if (dxSave) dxTop("%d caught, %d still to find", done, want - done);
     dxTop("Add Pokemon with SELECT on the list or a page.");
     if (!want) { dxAdd(cDim, 0, "Nothing on the list yet.", NULL); dxAdd(cDim, 0, "Press SELECT on a Pokemon, then Add to the checklist.", NULL); return; }
-    static u8 shown[494];
+    static u8 shown[(NSPEC + 1)];
     memset(shown, 0, sizeof shown);
     for (int li = 0; li != NUM_MAPLOC; li++) {
         const MapLoc *L = &mapLoc[li];
         int hdr = -1;
-        for (int sp = 1; sp <= 493; sp++) {
+        for (int sp = 1; sp <= NSPEC; sp++) {
             if (!(dxMark[sp] & 1) || (dxSave && dxCaught(sp))) continue;
             for (int i = L->first; i != L->first + L->n; i++) {
                 const MapEnc *e = &mapEnc[i];
@@ -2398,7 +1915,7 @@ static void dxBuildChecklist(void) {
         }
     }
     int hdr = -1;
-    for (int sp = 1; sp <= 493; sp++) {
+    for (int sp = 1; sp <= NSPEC; sp++) {
         if (!(dxMark[sp] & 1) || shown[sp] || (dxSave && dxCaught(sp))) continue;
         if (hdr < 0) { hdr = dxN; dxAdd(cCyan, 1, "Not found in the wild in Sinnoh", NULL); }
         dxAct = 3; dxActId = sp;
@@ -2406,26 +1923,26 @@ static void dxBuildChecklist(void) {
     }
     if (dxSave && done) {
         dxAdd(cGold, 1, "ALREADY CAUGHT", "%d", done);
-        for (int sp = 1; sp <= 493; sp++) if ((dxMark[sp] & 1) && dxCaught(sp)) { dxAct = 3; dxActId = sp; dxAdd(cGC, 0, dexNameOf(sp), "caught"); }
+        for (int sp = 1; sp <= NSPEC; sp++) if ((dxMark[sp] & 1) && dxCaught(sp)) { dxAct = 3; dxActId = sp; dxAdd(cGC, 0, dexNameOf(sp), "caught"); }
     }
 }
 
 static void dxBuildCompletion(void) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "COMPLETION");
     int cj = 0, sj = 0, cn = 0, sn = 0;
-    for (int sp = 1; sp <= 493; sp++) { int c = dxCaught(sp), s = dxSeen(sp) || c; cn += c; sn += s; }
+    for (int sp = 1; sp <= NSPEC; sp++) { int c = dxCaught(sp), s = dxSeen(sp) || c; cn += c; sn += s; }
     for (int i = 0; i != 256; i++) { int sp = dxJoSp[i], c = dxCaught(sp); cj += c; sj += dxSeen(sp) || c; }
     dxTopN = 0;
     dxTop("Pokedex completion");
     dxTop("HGSS (Johto) dex: %d / 256 caught  (%d%%)", cj, cj * 100 / 256);
-    dxTop("National dex: %d / 493 caught  (%d%%)", cn, cn * 100 / 493);
+    dxTop("National dex: %d / 493 caught  (%d%%)", cn, cn * 100 / NSPEC);
     dxTop("Seen: %d Johto, %d National", sj, sn);
     dxAdd(cGold, 1, "DEXES", NULL);
     dxAdd(cj == 256 ? cCyan : cText, 0, "HGSS (Johto) dex", "caught %d / 256   seen %d", cj, sj);
-    dxAdd(cn == 493 ? cCyan : cText, 0, "National dex", "caught %d / 493   seen %d", cn, sn);
+    dxAdd(cn == NSPEC ? cCyan : cText, 0, "National dex", "caught %d / 493   seen %d", cn, sn);
     dxAdd(svGen && (svGen[0x81] & 2) ? cCyan : cDim, 0, "National Dex mode", "%s", svGen && (svGen[0x81] & 2) ? "unlocked" : "not yet");
     static const char *const rn[4] = { "Kanto", "Johto", "Hoenn", "Sinnoh" };
-    static const int rs[4] = { 1, 152, 252, 387 }, re[4] = { 151, 251, 386, 493 };
+    static const int rs[4] = { 1, 152, 252, 387 }, re[4] = { 151, 251, 386, NSPEC };
     dxAdd(cGold, 1, "BY REGION", NULL);
     for (int r = 0; r != 4; r++) {
         int c = 0, s = 0;
@@ -2435,7 +1952,7 @@ static void dxBuildCompletion(void) {
     }
     dxAdd(cGold, 1, "STILL TO DO", NULL);
     int sk = 0, nc = 0;
-    for (int sp = 1; sp <= 493; sp++) { if (!dxCaught(sp)) { nc++; if (dxSeen(sp)) sk++; } }
+    for (int sp = 1; sp <= NSPEC; sp++) { if (!dxCaught(sp)) { nc++; if (dxSeen(sp)) sk++; } }
     dxAct = 40 + 24; dxAdd(cText, 0, "Not caught yet", "%d   (open list)", nc);
     dxAct = 40 + 26; dxAdd(cText, 0, "Seen but not caught", "%d   (open list)", sk);
     dxAct = 40 + 27; dxAdd(cText, 0, "Catchable now", "(open list)", NULL);
@@ -2465,7 +1982,7 @@ static void dxBuildNeeded(void) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "TRADE OR EVOLVE");
     static const char *const hd[7] = { "", "READY TO EVOLVE (you have the earlier stage)", "READY TO TRADE-EVOLVE (you have the earlier stage)", "GET THE EARLIER STAGE FIRST", "TRADE FROM THE OTHER VERSION", "BREED (hatch from an Egg)", "OTHER GAMES OR EVENTS" };
     int cnt[7] = { 0 };
-    for (int sp = 1; sp <= 493; sp++) cnt[dxNeedCat(sp)]++;
+    for (int sp = 1; sp <= NSPEC; sp++) cnt[dxNeedCat(sp)]++;
     dxTopN = 0;
     dxTop("Needed from trade or evolution");
     dxTop("%d can evolve now, %d need a trade evolution", cnt[1], cnt[2]);
@@ -2475,7 +1992,7 @@ static void dxBuildNeeded(void) {
     for (int c = 1; c != 7; c++) {
         if (!cnt[c]) continue;
         dxAdd(c <= 2 ? cGC : cGold, 1, hd[c], "%d", cnt[c]);
-        for (int sp = 1; sp <= 493; sp++) {
+        for (int sp = 1; sp <= NSPEC; sp++) {
             if (dxNeedCat(sp) != c) continue;
             char rt[40] = "";
             int pre = dxPre[sp];
@@ -2496,28 +2013,28 @@ static void dxBuildNeeded(void) {
 /* Living Dex: one of every Pokemon in the boxes, in National Dex order, 30 to a box */
 static void dxBuildLiving(void) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "LIVING DEX");
-    u8 own[494];
+    u8 own[(NSPEC + 1)];
     dxOwned(own);
     int have = 0, dup = 0, regNot = 0;
-    for (int sp = 1; sp <= 493; sp++) { if (own[sp]) have++; if (own[sp] > 1) dup += own[sp] - 1; if (dxCaught(sp) && !own[sp]) regNot++; }
+    for (int sp = 1; sp <= NSPEC; sp++) { if (own[sp]) have++; if (own[sp] > 1) dup += own[sp] - 1; if (dxCaught(sp) && !own[sp]) regNot++; }
     dxTopN = 0;
     dxTop("Living Dex guide");
     dxTop("Stored in your party and boxes: %d / 493", have);
-    dxTop("Still needed: %d     Spare duplicates: %d", 493 - have, dup);
+    dxTop("Still needed: %d     Spare duplicates: %d", NSPEC - have, dup);
     dxTop("Caught in the Pokedex but not stored: %d", regNot);
     dxAdd(cGold, 1, "WHAT IS A LIVING DEX", NULL);
     dxWrap(cDim, "One of every Pokemon kept in your boxes, in National Dex order. It needs 17 boxes of 30 (box 17 holds #481-#493). The plan below shows which boxes are done.", 52);
     dxAdd(cGold, 1, "BOX PLAN (A: open a box)", "%d / 493", have);
     for (int b = 0; b != 17; b++) {
-        int lo = b * 30 + 1, hi = b * 30 + 30 > 493 ? 493 : b * 30 + 30, c = 0;
+        int lo = b * 30 + 1, hi = b * 30 + 30 > NSPEC ? NSPEC : b * 30 + 30, c = 0;
         for (int sp = lo; sp <= hi; sp++) c += own[sp] != 0;
         char l[56]; snprintf(l, sizeof l, "Box %d   #%03d - #%03d", b + 1, lo, hi);
         dxAct = 30; dxActId = b;
         dxAdd(c == hi - lo + 1 ? cCyan : c ? cText : cDim, 0, l, "%d / %d", c, hi - lo + 1);
     }
     /* easiest missing first */
-    short ord[494]; int n = 0;
-    for (int sp = 1; sp <= 493; sp++) if (!own[sp]) ord[n++] = (short)sp;
+    short ord[(NSPEC + 1)]; int n = 0;
+    for (int sp = 1; sp <= NSPEC; sp++) if (!own[sp]) ord[n++] = (short)sp;
     for (int i = 1; i < n; i++) { short v = ord[i]; int j = i - 1; while (j >= 0 && (dxEff[ord[j]] > dxEff[v] || (dxEff[ord[j]] == dxEff[v] && ord[j] > v))) { ord[j + 1] = ord[j]; j--; } ord[j + 1] = v; }
     dxAdd(cGold, 1, "STILL NEEDED, EASIEST FIRST", "%d", n);
     for (int i = 0; i != n; i++) {
@@ -2531,9 +2048,9 @@ static void dxBuildLiving(void) {
 
 static void dxBuildBox(int b) {
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "LIVING DEX BOX %d", b + 1);
-    u8 own[494];
+    u8 own[(NSPEC + 1)];
     dxOwned(own);
-    int lo = b * 30 + 1, hi = b * 30 + 30 > 493 ? 493 : b * 30 + 30, c = 0;
+    int lo = b * 30 + 1, hi = b * 30 + 30 > NSPEC ? NSPEC : b * 30 + 30, c = 0;
     for (int sp = lo; sp <= hi; sp++) c += own[sp] != 0;
     dxTopN = 0;
     dxTop("Living Dex: box %d", b + 1);
@@ -2598,8 +2115,8 @@ static void drawDexTop(void) {
     int slot = dxSlotCur();
     if (slot >= 0) dxLoadSprite(slot);
     float sx = 8;
-    C2D_DrawRectSolid(sx, 30, Z_PANEL, 124, 124, cPanel);
-    C2D_DrawRectSolid(sx + 130, 30, Z_PANEL, 124, 124, cPanel);
+    C2D_DrawRectSolid(sx, 30, Z_PANEL, (NABIL + 1), (NABIL + 1), cPanel);
+    C2D_DrawRectSolid(sx + 130, 30, Z_PANEL, (NABIL + 1), (NABIL + 1), cPanel);
     if (dxTexOk) { dxDrawSprite(0, sx + 12, 36, 1.2f); dxDrawSprite(1, sx + 142, 36, 1.2f); }
     else TC(sx + 62, 85, 0.4f, cDim, "no picture");
     TC(sx + 62, 155, 0.4f, cText, "Normal");
@@ -2672,7 +2189,7 @@ static void drawDexAuxTop(void) {
     TF(8, 1, 0.6f, 380, cText, "%s", dxAuxTitle);
     if ((dxAux == 1 || dxAux == 3) && dxN) {
         int id = dxr[dxCur].id;
-        if (dxAux == 1 && id > 0 && id < 468) {
+        if (dxAux == 1 && id > 0 && id < (NMOVE + 1)) {
             const u8 *m = dxMoveTab() + 5 * id;
             T(12, 34, 0.7f, cGold, "%s", moveNames[id]);
             C2D_DrawRectSolid(12, 66, Z_PANEL, 64, 16, dxTypeCol(m[0] > 17 ? 9 : m[0]));
@@ -2681,7 +2198,7 @@ static void drawDexAuxTop(void) {
             { char pw[8], ac[8]; if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-"); if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
               T(12, 90, 0.45f, cText, "Power %s   Accuracy %s   PP %d", pw, ac, m[4]); }
             dxDrawWrap(12, 116, 0.45f, cDim, dxFlvTxt(2, id), 58, 5);
-        } else if (dxAux == 3 && id > 0 && id < 124) {
+        } else if (dxAux == 3 && id > 0 && id < (NABIL + 1)) {
             T(12, 34, 0.7f, cGold, "%s", abilityNames[id]);
             dxDrawWrap(12, 76, 0.5f, cText, dxFlvTxt(3, id), 52, 5);
         }
@@ -2857,6 +2374,7 @@ static void dexInput(u32 down, u32 rep) {
         if (dxSP) dxPop(); else { dxDetail = 0; dxListFix(); }
     }
 }
+
 
 /* ------------------------------------------------------------------ HOME hub and main loop (Diamond, Pearl and Platinum Companion) */
 static int quitReq = 0;
