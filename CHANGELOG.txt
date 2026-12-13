@@ -1,3 +1,6 @@
+1.0.10
+- New Walkthrough on HOME: 11 chapters from Twinleaf to the Champion with next-step hint, per-step ticks (saved on the SD card) and gym badge steps that tick themselves from your save. HOME now scrolls.
+
 1.0.9
 - Map data: trainer teams now show the Diamond / Pearl team when the Diamond / Pearl picture set is selected (435 trainers). Pearl and Diamond teams are shared in the original data.
 

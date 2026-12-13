@@ -2805,16 +2805,184 @@ static void mapInput(u32 down, u32 rep) {
     }
 }
 
-#define HOME_ROWS 6
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Game save info", "Save data", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
+/* Walkthrough chapters for Platinum (Diamond / Pearl differences are noted in the detail text). Own condensed wording. */
+typedef struct { const char *t, *d; int badge; } WStep;      /* badge: 0 manual tick, 1-8 = badge bit + 1 ticks itself from the save */
+typedef struct { const char *t; int first, n; } WChap;
+static const WStep wStep[] = {
+/* 0 Start */
+{ "Choose your first Pokemon", "Turtwig, Chimchar or Piplup, taken from the briefcase early in the game with Barry nearby.", 0 },
+{ "Visit Professor Rowan in Sandgem Town", "Rowan's lab gives you the Pokedex and the Poke Radar.", 0 },
+{ "Reach Jubilife City", "Buy Poke Balls and Potions. The Trainers' School is here.", 0 },
+{ "Get the Town Map", "Barry gives you the Town Map at the Trainers' School in Jubilife City.", 0 },
+{ "Get the Old Rod", "A Fisherman in the Route 218 gate house next to Jubilife gives you the Old Rod.", 0 },
+/* 1 Oreburgh */
+{ "Get HM06 Rock Smash", "A Hiker in the Oreburgh Gate gives you HM06 Rock Smash on the way to Oreburgh City.", 0 },
+{ "Reach Oreburgh City", "Heal at the Pokemon Center. The Gym is a rock gym.", 0 },
+{ "Beat Roark: Coal Badge", "Rock gym. Water, Grass, Fighting, Ground and Steel moves work well. Roark gives you TM76 Stealth Rock. See Map data for his team.", 1 },
+/* 2 Eterna */
+{ "Get the Sprayduck", "A Lass in the Flower Shop in Floaroma Town gives you the Sprayduck for watering berries.", 0 },
+{ "Pass Floaroma Town", "Floaroma Meadow holds the Pokeball Works Key. Team Galactic is active at the Valley Windworks and the Works.", 0 },
+{ "Get the Bicycle", "The Cycle Shop in Eterna City gives you a Bicycle for free.", 0 },
+{ "Get the Explorer Kit", "A man in Eterna City's Underground house gives you the Explorer Kit.", 0 },
+{ "Beat Gardenia: Forest Badge", "Grass gym in Eterna City. Fire, Flying, Bug, Poison and Ice moves work well. Gardenia gives you TM86 Grass Knot.", 2 },
+/* 3 Hearthome */
+{ "Reach Hearthome City", "The Contest Hall, a Poke Mart and the Gym are here.", 0 },
+{ "Beat Fantina: Relic Badge", "Ghost gym. Ghost and Dark moves work well. Fantina gives you TM65 Shadow Claw.", 5 },
+/* 4 Veilstone */
+{ "Get the Coin Case", "A Clown in a house in the south east of Veilstone City gives you the Coin Case.", 0 },
+{ "Visit the Veilstone Department Store", "Six floors including TM shop. Galactic's headquarters is in the same city.", 0 },
+{ "Beat Maylene: Cobble Badge", "Fighting gym. Flying and Psychic moves work well. Maylene gives you TM60 Drain Punch.", 3 },
+/* 5 Pastoria */
+{ "Reach Pastoria City", "The Great Marsh, a Poke Mart and the Gym are here.", 0 },
+{ "Get HM03 Surf", "The elder at Celestic Town cave gives you HM03 Surf.", 0 },
+{ "Get the Super Rod", "A Fisherman in the Fight Area gives you the Super Rod.", 0 },
+{ "Beat Crasher Wake: Fen Badge", "Water gym. Grass and Electric moves work well. Wake gives you TM55 Brine.", 4 },
+/* 6 Canalave */
+{ "Get HM04 Strength", "Riley gives you HM04 Strength in Iron Island.", 0 },
+{ "Reach Canalave City", "Canalave has a library and a harbor. The Gym is a steel gym.", 0 },
+{ "Beat Byron: Mine Badge", "Steel gym. Fire, Fighting and Ground moves work well. Byron gives you TM91 Flash Cannon.", 6 },
+/* 7 Snowpoint */
+{ "Beat Candice: Icicle Badge", "Ice gym in Snowpoint City. Fire, Fighting, Rock and Steel moves work well. Candice gives you TM72 Avalanche.", 7 },
+/* 8 Sunyshore */
+{ "Reach Sunyshore City", "A Poke Mart, the market and the Gym are here.", 0 },
+{ "Beat Volkner: Beacon Badge", "Electric gym. Ground moves work well. Volkner gives you TM57 Charge Beam.", 8 },
+/* 9 Elite Four */
+{ "Pass Victory Road", "Victory Road needs more than one HM. Check the Item finder in Map data for where the HMs lie.", 0 },
+{ "Enter the Pokemon League", "All eight badges are required.", 0 },
+{ "Beat the Elite Four", "Aaron, Bertha, Flint and Lucian in that order. Heal and stock up first.", 0 },
+{ "Beat the Champion Cynthia", "After the battle you enter the Hall of Fame.", 0 },
+/* 10 After */
+{ "Complete the Pokedex of Sinnoh", "Use the Pokedex page: it shows what you still need and where to find it.", 0 },
+{ "Explore the postgame", "The Battle Zone and the legendary Pokemon become available after the Hall of Fame.", 0 },
+};
+static const WChap wChap[] = {
+    { "1 Twinleaf to Jubilife", 0, 5 },
+    { "2 Oreburgh City", 5, 3 },
+    { "3 Floaroma and Eterna", 8, 5 },
+    { "4 Hearthome City", 13, 2 },
+    { "5 Veilstone City", 15, 3 },
+    { "6 Pastoria City", 18, 4 },
+    { "7 Canalave City", 22, 3 },
+    { "8 Snowpoint City", 25, 1 },
+    { "9 Sunyshore City", 26, 2 },
+    { "10 Elite Four", 28, 4 },
+    { "11 After the story", 32, 2 },
+};
+#define W_NSTEPS ((int)(sizeof wStep / sizeof wStep[0]))
+#define W_NCHAP ((int)(sizeof wChap / sizeof wChap[0]))
+
+static int wtOpen = 0, wtChap = -1, wtCur = 0, wtScr = 0;
+static unsigned char wtMan[W_NSTEPS];
+#define WALK_FILE SAVE_DIR "/walk.cfg"
+static void wtLoad(void) {
+    memset(wtMan, 0, sizeof wtMan);
+    FILE *f = fopen(WALK_FILE, "rb");
+    if (!f) return;
+    char b[W_NSTEPS + 8]; size_t n = fread(b, 1, sizeof b, f); fclose(f);
+    for (size_t i = 0; i < n && i < (size_t)W_NSTEPS; i++) wtMan[i] = b[i] == '1';
+}
+static void wtSave(void) {
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(WALK_FILE, "wb");
+    if (!f) return;
+    for (int i = 0; i != W_NSTEPS; i++) fputc(wtMan[i] ? '1' : '0', f);
+    fclose(f);
+}
+static int wtDone(int i) {
+    if (wtMan[i]) return 1;
+    int b = wStep[i].badge;
+    return b && svGen && ((svGen[svTrOff + 0x1A] >> (b - 1)) & 1);
+}
+static int wtChapDone(int c) { int n = 0; for (int i = 0; i != wChap[c].n; i++) n += wtDone(wChap[c].first + i); return n; }
+static int wtNext(void) { for (int i = 0; i != W_NSTEPS; i++) if (!wtDone(i)) return i; return -1; }
+static int wtCount(void) { return wtChap < 0 ? W_NCHAP : wChap[wtChap].n; }
+static void wtFix(void) {
+    int n = wtCount();
+    if (wtCur >= n) wtCur = n - 1;
+    if (wtCur < 0) wtCur = 0;
+    if (wtCur < wtScr) wtScr = wtCur;
+    if (wtCur >= wtScr + 8) wtScr = wtCur - 7;
+    if (wtScr < 0) wtScr = 0;
+}
+static void wtWrap(float x, float y, float w, float sc, u32 col, const char *t) {
+    size_t n = strlen(t);
+    int per = (int)(w / (sc * 17.0f));
+    while (n && y < 225.0f) {
+        size_t k = n > (size_t)per ? (size_t)per : n;
+        if (k < n) { size_t j = k; while (j > 10 && t[j] != ' ') j--; if (j > 10) k = j; }
+        char l[96]; if (k > 95) k = 95; memcpy(l, t, k); l[k] = 0;
+        T(x, y, sc, col, "%s", l);
+        y += sc * 46.0f;
+        t += k; n -= k; while (n && *t == ' ') { t++; n--; }
+    }
+}
+static void drawWalkTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    int total = W_NSTEPS, dn = 0; for (int i = 0; i != W_NSTEPS; i++) dn += wtDone(i);
+    T(8, 1, 0.6f, cText, "%s", wtChap < 0 ? "WALKTHROUGH" : wChap[wtChap].t);
+    TR(392, 6, 0.4f, cDim, "%d / %d done", dn, total);
+    int n = wtCount();
+    for (int i = 0; i != 8 && wtScr + i < n; i++) {
+        int k = wtScr + i; float y = 30.0f + i * 25;
+        if (k == wtCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        if (wtChap < 0) {
+            int d = wtChapDone(k);
+            TF(10, y, 0.5f, 290, d == wChap[k].n ? cGC : cText, "%s", wChap[k].t);
+            TRF(392, y, 0.45f, 90, d == wChap[k].n ? cGC : cDim, "%d / %d", d, wChap[k].n);
+        } else {
+            int g = wChap[wtChap].first + k, d = wtDone(g);
+            TF(10, y, 0.5f, 330, d ? cGC : cText, "%s", wStep[g].t);
+            TRF(392, y, 0.45f, 50, d ? cGC : cDim, "%s", d ? "[x]" : "[ ]");
+        }
+    }
+}
+static void drawWalkBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, wtChap < 0 ? "PROGRESS" : "STEP");
+    if (wtChap < 0) {
+        int nx = wtNext();
+        TC(160, 40, 0.42f, cGold, "NEXT STEP");
+        if (nx < 0) TC(160, 66, 0.42f, cText, "Everything is done");
+        else {
+            wtWrap(12, 62, 296, 0.46f, cText, wStep[nx].t);
+            wtWrap(12, 100, 296, 0.38f, cDim, wStep[nx].d);
+        }
+        TC(160, 190, 0.34f, cDim, svGen ? "Badges tick themselves from your save." : "No save loaded: tick steps yourself with A.");
+        TC(160, 206, 0.34f, cDim, "A: open chapter   B: back");
+        return;
+    }
+    int g = wChap[wtChap].first + wtCur;
+    wtWrap(12, 34, 296, 0.46f, cGold, wStep[g].t);
+    wtWrap(12, 76, 296, 0.4f, cText, wStep[g].d);
+    TC(160, 190, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : "A: tick / untick this step");
+    TC(160, 206, 0.34f, cDim, "L/R: chapter   B: back");
+}
+static void walkInput(u32 down, u32 rep) {
+    if (down & KEY_B) { if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
+    if (rep & KEY_DOWN) wtCur++;
+    if (rep & KEY_UP) wtCur--;
+    if (down & KEY_R) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; } else wtCur += 8; }
+    if (down & KEY_L) { if (wtChap >= 0) { wtChap = (wtChap + W_NCHAP - 1) % W_NCHAP; wtCur = 0; wtScr = 0; } else wtCur -= 8; }
+    wtFix();
+    if (down & KEY_A) {
+        if (wtChap < 0) { wtChap = wtCur; wtCur = 0; wtScr = 0; for (int i = 0; i != wChap[wtChap].n; i++) if (!wtDone(wChap[wtChap].first + i)) { wtCur = i; break; } wtFix(); }
+        else { int g = wChap[wtChap].first + wtCur; if (!wStep[g].badge) { wtMan[g] = !wtMan[g]; wtSave(); } }
+    }
+}
+
+#define HOME_ROWS 7
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Game save info", "Save data", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
     else if (r == 1) { mpOpenIt(); if (mpOpen) homeOpen = 0; }
-    else if (r == 2) { homeOpen = 0; gOpenInfo(); }
-    else if (r == 3) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 4) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 2) { wtLoad(); wtOpen = 1; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; }
+    else if (r == 3) { homeOpen = 0; gOpenInfo(); }
+    else if (r == 4) { saveOpen = 1; homeOpen = 0; }
+    else if (r == 5) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -2835,12 +3003,16 @@ static void drawHomeTop(void) {
 static void drawHomeBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "MENU");
-    for (int r = 0; r != HOME_ROWS; r++) {
-        float y = (float)(32 + r * 36);
+    if (homeRow < homeScr) homeScr = homeRow;
+    if (homeRow >= homeScr + 5) homeScr = homeRow - 4;
+    for (int r = homeScr; r != HOME_ROWS && r < homeScr + 5; r++) {
+        float y = (float)(32 + (r - homeScr) * 36);
         C2D_DrawRectSolid(2, y, Z_ROW, 306, 32, r == homeRow ? cCursor : cPanel);
         TF(10, y + 1, 0.55f, 292, cText, "%s", homeName[r]);
         TF(10, y + 18, 0.34f, 292, cDim, "%s", homeSub[r]);
     }
+    if (homeScr > 0) TC(314, 28, 0.4f, cDim, "^");
+    if (homeScr + 5 < HOME_ROWS) TC(314, 214, 0.4f, cDim, "v");
 }
 static void homeInput(u32 down, u32 rep) {
     if (rep & KEY_DOWN) homeRow = (homeRow + 1) % HOME_ROWS;
@@ -2848,7 +3020,7 @@ static void homeInput(u32 down, u32 rep) {
     if (down & KEY_A) homeAct(homeRow);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        if (t.py >= 32 && t.py < 32 + HOME_ROWS * 36 && ((t.py - 32) % 36) < 32) { homeRow = (t.py - 32) / 36; homeAct(homeRow); }
+        if (t.py >= 32 && t.py < 32 + 5 * 36 && ((t.py - 32) % 36) < 32 && homeScr + (t.py - 32) / 36 < HOME_ROWS) { homeRow = homeScr + (t.py - 32) / 36; homeAct(homeRow); }
     }
 }
 /* ----- Save data page ----- */
@@ -2990,11 +3162,12 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);
         else if (mpOpen) mapInput(down, rep);
+        else if (wtOpen) walkInput(down, rep);
         else if (gOpen) gameInput(down, rep);
         else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
@@ -3004,6 +3177,7 @@ int main(void) {
         if (firstOpen) drawFirstTop();
         else if (homeOpen) drawHomeTop();
         else if (mpOpen) drawMapTop();
+        else if (wtOpen) drawWalkTop();
         else if (gOpen) drawGameTop();
         else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
@@ -3011,6 +3185,7 @@ int main(void) {
         if (firstOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawFirstBottom(); }
         else if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
         else if (mpOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawMapBottom(); }
+        else if (wtOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawWalkBottom(); }
         else if (gOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawGameBottom(); }
         else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
