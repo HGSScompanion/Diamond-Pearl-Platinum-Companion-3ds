@@ -1,3 +1,6 @@
+Version 1.4.1
+- Fixed wild Pokemon on Sinnoh routes: every Route 2xx used to show the data for Route 201; each route now shows its own Pokemon.
+
 Version 1.4.0
 - Polish: every hint now says left/right instead of </> and uses the same wording
 

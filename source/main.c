@@ -3130,12 +3130,12 @@ static void wrText(float x, float y, float w, float sz, u32 col, const char *t, 
 static void wrWild(const char *place, char *o, size_t n) {
     o[0] = 0;
     char key[56]; int kn = 0;
-    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') key[kn++] = c; }
+    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) key[kn++] = c; }
     key[kn] = 0;
     if (!kn) return;
     for (int li = 0; li != NUM_MAPLOC; li++) {
         char k2[56]; int k2n = 0;
-        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') k2[k2n++] = c; }
+        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) k2[k2n++] = c; }
         k2[k2n] = 0;
         if (strcmp(k2, key) != 0 && !(k2n > 5 && strstr(key, k2)) && !(kn > 5 && strstr(k2, key))) continue;
         static unsigned char seen[NSPEC + 2];
@@ -3154,12 +3154,12 @@ static void wrWild(const char *place, char *o, size_t n) {
 }
 static int wrLocOf(const char *place) {
     char key[56]; int kn = 0;
-    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') key[kn++] = c; }
+    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) key[kn++] = c; }
     key[kn] = 0;
     if (!kn) return -1;
     for (int li = 0; li != NUM_MAPLOC; li++) {
         char k2[56]; int k2n = 0;
-        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') k2[k2n++] = c; }
+        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) k2[k2n++] = c; }
         k2[k2n] = 0;
         if (!strcmp(k2, key) || (k2n > 5 && strstr(key, k2)) || (kn > 5 && strstr(k2, key))) return li;
     }
