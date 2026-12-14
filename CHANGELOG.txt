@@ -1,3 +1,6 @@
+1.1.8
+- Pokemon cries: Froslass now has its cry (all 493 Pokemon covered).
+
 1.1.7
 - Companion tools: new "Music explorer". Play the game's own music (219 tracks: towns, routes, dungeons, battles, jingles) with category tabs, auto-next and a volume setting (SELECT).
 
