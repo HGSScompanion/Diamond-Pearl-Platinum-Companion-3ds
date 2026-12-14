@@ -1891,8 +1891,8 @@ static void drawDexBottom(void) {
     if (dxAux) {
         TF(6, 3, 0.5f, 308, cText, "%s", dxAuxTitle);
         dxDrawRows();
-        const char *h = dxAux == 1 ? (dxToolsRet ? "up/down  A: open  Y: type  X: abilities  SEL: search" : "up/down  A: open  Y: type  SELECT: search  B: back")
-                      : dxAux == 3 ? (dxToolsRet ? "up/down  A: open  X: moves  SEL: search  B: back" : "up/down  A: open  SELECT: search  B: back")
+        const char *h = dxAux == 1 ? ((dxToolsRet || dxHomeRet) ? "up/down  A: open  Y: type  X: abilities  SEL: search" : "up/down  A: open  Y: type  SELECT: search  B: back")
+                      : dxAux == 3 ? ((dxToolsRet || dxHomeRet) ? "up/down  A: open  X: moves  SEL: search  B: back" : "up/down  A: open  SELECT: search  B: back")
                       : dxAux == 5 || dxAux == 6 ? "up/down: pick   A: choose   B: back"
                       : "up/down: scroll   A: open   B: back";
         TF(6, 216, 0.34f, 308, cDim, "%s", h);
@@ -1996,8 +1996,8 @@ static void dexInput(u32 down, u32 rep) {
     if (dxAux) {
         dxRowsMove(rep);
         if (down & KEY_A) { dxRowAct(); return; }
-        if (down & KEY_B) { if (dxSP) dxPop(); else if (dxToolsRet) { dxLeave(); } else dxAux = 0; return; }
-        if (dxToolsRet && !dxSP && (dxAux == 1 || dxAux == 3) && (down & KEY_X)) { dxAux = dxAux == 1 ? 3 : 1; dxCur = 0; dxPgScr = 0; dxBuildAux(); return; } if (dxAux == 1 && (down & KEY_Y)) { dxMvType = dxMvType >= 17 ? -1 : dxMvType + 1; dxCur = 0; dxPgScr = 0; dxBuildAux(); return; }
+        if (down & KEY_B) { if (dxSP) dxPop(); else if ((dxToolsRet || dxHomeRet)) { dxLeave(); } else dxAux = 0; return; }
+        if ((dxToolsRet || dxHomeRet) && !dxSP && (dxAux == 1 || dxAux == 3) && (down & KEY_X)) { dxAux = dxAux == 1 ? 3 : 1; dxCur = 0; dxPgScr = 0; dxBuildAux(); return; } if (dxAux == 1 && (down & KEY_Y)) { dxMvType = dxMvType >= 17 ? -1 : dxMvType + 1; dxCur = 0; dxPgScr = 0; dxBuildAux(); return; }
         if ((dxAux == 1 || dxAux == 3) && (down & KEY_SELECT)) {
             char q[32];
             if (dxAskText(dxAux == 1 ? "Move name" : "Ability name", q, sizeof q)) {
@@ -4489,41 +4489,44 @@ static void ctInput(u32 down, u32 rep) {
     if ((rep & KEY_UP) && ctScr > 0) ctScr--;
     if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < 5) { ctCur = c; ctBuild(); } } }
 }
-static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
-static const signed char tlItems[] = { 100, 0, 2, 5, 8, 7, 101, 1, 6, 102, 3, 4 };
+static int tlCat = -1, tlCatSel = 0;   /* Companion tools: -1 = category menu, else the group shown */
+static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; tlCat = -1; }
+static const signed char tlItems[] = { 100, 0, 5, 8, 7, 101, 1, 6, 102, 3, 4 };
 #define TL_ITEMS ((int)(sizeof tlItems / sizeof tlItems[0]))
 static const char *const tlGroup[3] = { "Reference", "Your game", "Sound" };
 static int tlListScr = 0;
 static int tlItemOf(int tool) { for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] == tool) return i; return 1; }
+static int tlCatN(int g) { int n = 0, in = 0; for (int i = 0; i != TL_ITEMS; i++) { if (tlItems[i] >= 100) in = tlItems[i] - 100 == g; else if (in) n++; } return n; }
+static int tlCatFirst(int g) { int in = 0; for (int i = 0; i != TL_ITEMS; i++) { if (tlItems[i] >= 100) in = tlItems[i] - 100 == g; else if (in) return tlItems[i]; } return 0; }
+static int tlGrpOf(int tool) { int g = 0; for (int i = 0; i != TL_ITEMS; i++) { if (tlItems[i] >= 100) g = tlItems[i] - 100; else if (tlItems[i] == tool) return g; } return 0; }
 static void tlListDraw(void) {
-    int cur = tlItemOf(tlCur), rows = 10;
-    if (cur < tlListScr) tlListScr = cur;
-    if (cur >= tlListScr + rows) tlListScr = cur - rows + 1;
-    for (int r = 0; r != rows; r++) {
-        int k = tlListScr + r;
-        if (k >= TL_ITEMS) break;
-        float y = 27.0f + (float)r * 18.5f;
-        if (tlItems[k] >= 100) {
-            C2D_DrawRectSolid(0, y, Z_ROW, 320, 17, cDark);
-            TF(8, y + 2, 0.4f, 300, cGold, "%s", tlGroup[tlItems[k] - 100]);
-        } else {
-            C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, k == cur ? cCursor : ((k & 1) ? cRow : cPanel));
-            TF(16, y + 2, 0.4f, 296, k == cur ? cText : cDim, "%s", tlName[tlItems[k]]);
+    if (tlCat < 0) {
+        for (int g = 0; g != 3; g++) {
+            float y = 27.0f + (float)g * 18.5f;
+            C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, g == tlCatSel ? cCursor : ((g & 1) ? cRow : cPanel));
+            TF(12, y + 2, 0.4f, 240, g == tlCatSel ? cText : cDim, "%s", tlGroup[g]);
+            TRF(308, y + 2, 0.36f, 60, cDim, "%d", tlCatN(g));
         }
+        TF(4, 214, 0.32f, 312, cDim, "up/down: pick a category   A: open   B: back");
+        return;
     }
-    TF(4, 214, 0.32f, 312, cDim, "up/down: page   A: open   L/R: group   B: back");
+    int rowsN = 0;
+    for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] < 100 && tlGrpOf(tlItems[i]) == tlCat) rowsN++;
+    int curR = 0, rr = 0;
+    for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] < 100 && tlGrpOf(tlItems[i]) == tlCat) { if (tlItems[i] == tlCur) curR = rr; rr++; }
+    (void)rowsN;
+    rr = 0;
+    for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] < 100 && tlGrpOf(tlItems[i]) == tlCat) {
+        float y = 27.0f + (float)rr * 18.5f;
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, rr == curR ? cCursor : ((rr & 1) ? cRow : cPanel));
+        TF(16, y + 2, 0.4f, 296, rr == curR ? cText : cDim, "%s", tlName[tlItems[i]]);
+        rr++;
+    }
+    TF(4, 214, 0.32f, 312, cDim, "up/down: page   A: open   B: categories");
 }
 static void tlListMove(int dir) {
     int k = tlItemOf(tlCur);
-    do { k = (k + dir + TL_ITEMS) % TL_ITEMS; } while (tlItems[k] >= 100);
-    tlCur = tlItems[k];
-}
-static void tlListGroup(int dir) {
-    int k = tlItemOf(tlCur);
-    while (k > 0 && tlItems[k] < 100) k--;
-    k = (k + dir + TL_ITEMS) % TL_ITEMS;
-    while (tlItems[k] < 100) k = (k + dir + TL_ITEMS) % TL_ITEMS;
-    k = (k + 1) % TL_ITEMS;
+    do { k = (k + dir + TL_ITEMS) % TL_ITEMS; } while (tlItems[k] >= 100 || tlGrpOf(tlItems[k]) != tlCat);
     tlCur = tlItems[k];
 }
 static void drawToolsTop(void) {
@@ -4532,10 +4535,16 @@ static void drawToolsTop(void) {
     headerBar(25);
     if (tlSub == 0) {
         T(8, 1, 0.7f, cText, "COMPANION TOOLS");
-        TR(392, 6, 0.4f, cDim, "%d / %d", tlCur + 1, TOOLS_N);
+        if (tlCat < 0) {
+            C2D_DrawRectSolid(0, 27, Z_ROW, 396, 17, cDark);
+            TF(8, 29, 0.42f, 380, cGold, "%s", tlGroup[tlCatSel]);
+            int r = 0;
+            for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] < 100 && tlGrpOf(tlItems[i]) == tlCatSel) { TF(14, 52.0f + (float)r * 22, 0.45f, 360, cText, "%s", tlName[tlItems[i]]); TF(30, 52.0f + (float)r * 22 + 12, 0.3f, 350, cDim, "%s", tlDesc[tlItems[i]]); r++; }
+            return;
+        }
         TC(200, 60, 0.7f, cGold, "%s", tlName[tlCur]);
         TF(20, 104, 0.42f, 360, cText, "%s", tlDesc[tlCur]);
-        TC(200, 190, 0.36f, cDim, "up/down: choose a page   A: open   L/R: next group");
+        TC(200, 190, 0.36f, cDim, "up/down: choose a page   A: open   B: categories");
         return;
     }
     if (tlSub == 2) { drawDailyTop(); return; }
@@ -4586,16 +4595,24 @@ static void drawToolsBottom(void) {
 }
 static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 0) {
-        if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
+        if (tlCat < 0) {
+            if (rep & KEY_DOWN) tlCatSel = (tlCatSel + 1) % 3;
+            if (rep & KEY_UP) tlCatSel = (tlCatSel + 2) % 3;
+            int go = (down & KEY_A) ? 1 : 0;
+            if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 27 && t.py < 27 + 3 * 18.5f) { tlCatSel = (int)((t.py - 27) / 18.5f); go = 1; } }
+            if (go) { tlCat = tlCatSel; tlCur = tlCatFirst(tlCat); }
+            if (down & KEY_B) { tlOpen = 0; homeOpen = 1; }
+            return;
+        }
+        if (down & KEY_B) { tlCat = -1; return; }
         if (rep & KEY_DOWN) tlListMove(1);
         if (rep & KEY_UP) tlListMove(-1);
-        if (down & KEY_R) tlListGroup(1);
-        if (down & KEY_L) tlListGroup(-1);
         if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { tlSub = 0; tlOpen = 0; dxOpenScreen(); dxToolsRet = 1; if (dxBin) { dxAux = 1; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); tmPrep(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
         if (down & KEY_TOUCH) {
             touchPosition t; hidTouchRead(&t);
             int k = tlListScr + (int)((t.py - 27) / 18.5f);
-            if (t.py >= 27 && k >= 0 && k < TL_ITEMS && tlItems[k] < 100) tlCur = tlItems[k];
+            { int rr = 0; for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] < 100 && tlGrpOf(tlItems[i]) == tlCat) { if (rr == (int)((t.py - 27) / 18.5f)) tlCur = tlItems[i]; rr++; } }
+            (void)k;
         }
         return;
     }
@@ -4623,12 +4640,12 @@ static void toolsInput(u32 down, u32 rep) {
     toolsInput0(down, rep);
     if (tlHome && tlOpen && tlSub == 0) { tlHome = 0; tlOpen = 0; homeOpen = 1; }
 }
-#define HOME_ROWS 9
+#define HOME_ROWS 11
 #define HOME_Y0 26
 #define HOME_PITCH 34
 #define HOME_VIS 6
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Daily and weekly events", "Music explorer", "Game save tools", "Companion tools", "Settings and backup", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "every Pokemon: stats, moves, evolutions, where to find them", "the whole of Sinnoh, with trainers, items, hidden items and doors", "step by step through Sinnoh, with progress tracking", "what is on today and this week (tick them off)", "the game's own songs, jingles and sound effects", "trainer, party, boxes, bag, Hall of Fame, your Pokedex", "berries, Move Dex, TMs, contests, item finder", "sound, import, export and backup", "close the app" };
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Move Dex", "Ability Dex", "Map data", "Walkthrough", "Daily and weekly events", "Music explorer", "Game save tools", "Companion tools", "Settings and backup", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "every Pokemon: stats, moves, evolutions, where to find them", "every move: type, power, who learns it", "every ability and who has it", "the whole of Sinnoh, with trainers, items, hidden items and doors", "step by step through Sinnoh, with progress tracking", "what is on today and this week (tick them off)", "the game's own songs, jingles and sound effects", "trainer, party, boxes, bag, Hall of Fame, your Pokedex", "berries, Move Dex, TMs, contests, item finder", "sound, import, export and backup", "close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0, setOpen = 0, setCur = 0;
 #define MARK_CSV SAVE_DIR "/dexmarks.csv"
 static void marksExport(void) {
@@ -4692,14 +4709,15 @@ static void backupCart(void) {
 static void setOpenIt(void);
 static void homeAct(int r) {
     switch (r) {
-    case 0: dxToolsRet = 0; dxOpen = 1; homeOpen = 0; dxOpenScreen(); break;
-    case 1: mpOpenIt(); if (mpOpen) homeOpen = 0; break;
-    case 2: wtLoad(); wtOpen = 1; wtDet = 0; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; break;
-    case 3: toolsOpenIt(); tlHome = 1; tlSub = 2; dyLoad(); homeOpen = 0; break;
-    case 4: toolsOpenIt(); tlHome = 1; tlSub = 5; cryLoadCfg(); musOpenScreen(); homeOpen = 0; break;
-    case 5: homeOpen = 0; gOpenInfo(); break;
-    case 6: toolsOpenIt(); tlHome = 0; homeOpen = 0; break;
-    case 7: setOpenIt(); homeOpen = 0; break;
+    case 0: dxToolsRet = 0; dxHomeRet = 0; dxOpen = 1; homeOpen = 0; dxOpenScreen(); break;
+    case 1: case 2: dxToolsRet = 0; dxOpen = 1; homeOpen = 0; dxOpenScreen(); dxHomeRet = 1; if (dxBin) { dxAux = r == 1 ? 1 : 3; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } break;
+    case 3: mpOpenIt(); if (mpOpen) homeOpen = 0; break;
+    case 4: wtLoad(); wtOpen = 1; wtDet = 0; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; break;
+    case 5: toolsOpenIt(); tlHome = 1; tlSub = 2; dyLoad(); homeOpen = 0; break;
+    case 6: toolsOpenIt(); tlHome = 1; tlSub = 5; cryLoadCfg(); musOpenScreen(); homeOpen = 0; break;
+    case 7: homeOpen = 0; gOpenInfo(); break;
+    case 8: toolsOpenIt(); tlHome = 0; homeOpen = 0; break;
+    case 9: setOpenIt(); homeOpen = 0; break;
     default: quitReq = 1; break;
     }
 }
@@ -5019,7 +5037,7 @@ int main(void) {
         else if (down & (KEY_A | KEY_X | KEY_Y | KEY_L | KEY_R | KEY_SELECT | KEY_TOUCH)) playSound(SND_OK);
         else if (rep & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) playSound(SND_MOVE);
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxToolsRet = 0; dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; setOpen = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxToolsRet = 0; dxHomeRet = 0; dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; setOpen = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);

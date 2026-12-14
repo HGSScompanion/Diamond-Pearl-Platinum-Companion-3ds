@@ -16,5 +16,5 @@
 #define DXEXC2(u) (((u) & 2) && !((u) & 1))
 #include "regdex.h"
 #include <errno.h>
-static int dxToolsRet = 0, dxToolsBack = 0;
+static int dxToolsRet = 0, dxToolsBack = 0, dxHomeRet = 0;
 static void themeApply(void);
