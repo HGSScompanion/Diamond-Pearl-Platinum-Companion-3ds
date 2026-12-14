@@ -146,10 +146,10 @@ static void tx(int align, float x, float y, float s, float maxw, u32 col, const 
         if (room < 8) room = 8;
         if (lim <= 0 || room < lim) lim = room;
     }
-    if (lim > 0 && w > lim) { s = s * lim / w; w = lim; }
+    if (lim > 0 && w > lim) { s = s * lim / w; h = h * lim / w; w = lim; }
     if (align == 1) x -= w;
     else if (align == 2) x -= w / 2;
-    C2D_DrawText(&t, C2D_WithColor, x, y, txZ, s, s, col);
+    if (y > 150.0f && y + h > 239.0f) { y = 239.0f - h; } C2D_DrawText(&t, C2D_WithColor, x, y, txZ, s, s, col);
 }
 
 #define T(x, y, s, col, ...)        tx(0, (x), (y), (s), 0, (col), __VA_ARGS__)
@@ -1891,8 +1891,8 @@ static void drawDexBottom(void) {
     if (dxAux) {
         TF(6, 3, 0.5f, 308, cText, "%s", dxAuxTitle);
         dxDrawRows();
-        const char *h = dxAux == 1 ? ((dxToolsRet || dxHomeRet) ? "up/down  A: open  Y: type  X: abilities  SEL: search" : "up/down  A: open  Y: type  SELECT: search  B: back")
-                      : dxAux == 3 ? ((dxToolsRet || dxHomeRet) ? "up/down  A: open  X: moves  SEL: search  B: back" : "up/down  A: open  SELECT: search  B: back")
+        const char *h = dxAux == 1 ? ((dxToolsRet || dxHomeRet) ? "up/down: scroll   A: open   Y: type   X: abilities   SELECT: search   B: back" : "up/down: scroll   A: open   Y: type   SELECT: search   B: back")
+                      : dxAux == 3 ? ((dxToolsRet || dxHomeRet) ? "up/down: scroll   A: open   X: moves   SELECT: search   B: back" : "up/down: scroll   A: open   SELECT: search   B: back")
                       : dxAux == 5 || dxAux == 6 ? "up/down: pick   A: choose   B: back"
                       : "up/down: scroll   A: open   B: back";
         TF(6, 216, 0.34f, 308, cDim, "%s", h);
@@ -1935,7 +1935,7 @@ static void drawDexBottom(void) {
     dxDrawRows();
     if (dxFlat) {
         TF(6, 216, 0.34f, 308, cDim, "A: open / expand  SELECT: menu%s%s  B: back", dxSlotN[dxSel] > 0 ? "  Y: pic" : "", cs == 7 ? "  X: sort" : "");
-        TF(6, 228, 0.34f, 308, cDim, "up/down: scroll  left/right: +-10  %s", dxPageName[cs]);
+        TF(6, 228, 0.34f, 308, cDim, "up/down: scroll   left/right: +-10   L/R: section");
     } else {
         TF(6, 216, 0.34f, 308, cDim, "L/R: page  A: open  SELECT: menu%s%s  B: back", dxSlotN[dxSel] > 0 ? "  Y: pic" : "", dxPage == 7 ? "  X: sort" : "");
         TF(6, 228, 0.34f, 308, cDim, "%d / %d  %s", dxPage + 1, DX_NP, dxPageName[dxPage]);
@@ -3379,7 +3379,7 @@ static void drawMapBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     if (mpFind) {
         TC(160, 3, 0.5f, cText, "ITEM FINDER");
-        TC(160, 60, 0.4f, cDim, "Up/Down: pick   Left/Right: jump 10");
+        TC(160, 60, 0.4f, cDim, "up/down: pick   left/right: jump 10");
         TC(160, 82, 0.4f, cDim, mpFind == 1 ? "A: where is it   L/R: next category" : "A: open that map");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "TMs, HMs, balls, hidden items, gifts, shops.");
@@ -3389,7 +3389,7 @@ static void drawMapBottom(void) {
     TC(160, 3, 0.5f, cText, mpMap < 0 ? "MAPS" : "PLOT");
     if (mpMap < 0) {
         mpImgFree();
-        TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   Left/Right: jump 10");
+        TC(160, 60, 0.4f, cDim, "up/down: pick a map   left/right: jump 10");
         TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors / all   X: find item");
         TC(160, 126, 0.4f, cDim, "SELECT: Town Map");
         TC(160, 104, 0.4f, cDim, "B: back");
@@ -3698,7 +3698,7 @@ static void drawWalkBottom(void) {
     else TC(160, 120, 0.4f, cDim, wtDone(g) ? "[x] Done" : "[ ] Not done yet");
     TC(160, 176, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : wtFlagDone(g) ? "Ticked from your Platinum save." : "Y: tick / untick this step (Platinum saves tick some steps themselves)");
     TC(160, 192, 0.34f, cDim, wtDet ? "up/down: next step   Y: tick   B: back to the list" : "up/down: choose   A: details   Y: tick");
-    TC(160, 206, 0.34f, cDim, "Left/Right: chapter   B: back");
+    TC(160, 206, 0.34f, cDim, "left/right: chapter   B: back");
 }
 static void walkInput(u32 down, u32 rep) {
     if (down & KEY_B) { if (wtDet) wtDet = 0; else if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
@@ -4003,7 +4003,7 @@ static void drawMvBottom(void) {
     } else {
         wtWrap(12, 60, 296, 0.44f, cText, mvPoolStr(rd32(mvBin + 16 + 12UL * mvNM + 4 * mvCur)));
     }
-    TC(160, 190, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   Y: next letter");
+    TC(160, 190, 0.34f, cDim, "up/down: 1   left/right: 10   Y: next letter");
     TC(160, 206, 0.34f, cDim, "X: moves / abilities   B: back");
 }
 static void mvInput(u32 down, u32 rep) {
@@ -4218,7 +4218,7 @@ static void drawCryBottom(void) {
     TC(160, 130, 0.42f, cText, "Auto-play in Pokedex: %s", cryOn ? "ON" : "OFF");
     TC(160, 150, 0.42f, cText, "Volume: %d / 10", cryVol);
     TC(160, 184, 0.34f, cDim, "A: play again   X: auto-play on/off   Y: volume");
-    TC(160, 200, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   B: back");
+    TC(160, 200, 0.34f, cDim, "up/down: 1   left/right: 10   B: back");
 }
 static void cryInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
@@ -4524,7 +4524,7 @@ static void drawTmBottom(void) {
     for (int i = 0; i != tmRowN && y < 200; i++, y += 11.5f) TF(8, y, 0.34f, 304, cText, "%s", tmRow[i]);
     if (tmRowMore && y < 205) TF(8, y, 0.32f, 304, cDim, "+%d more, press A", tmRowMore);
     if (!tmRowN) TF(8, 126, 0.36f, 304, cDim, "No place recorded; press A to check the map data.");
-    TC(160, 214, 0.32f, cDim, "A: map data   Up/Down: 1   Left/Right: 10   B: back");
+    TC(160, 214, 0.32f, cDim, "A: map data   up/down: 1   left/right: 10   B: back");
 }
 static void tmInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
@@ -4602,7 +4602,7 @@ static void drawCtBottom(void) {
         TF(10, y, 0.4f, 150, cText, "%s", itemNames[b->id]);
         TRF(310, y, 0.38f, 150, cGold, "%d  (smooth %d)", b->fl[ctFi[ctCur]], b->sm);
     }
-    TC(160, 224, 0.3f, cDim, "Left/Right: condition   Up/Down: scroll   B: back");
+    TC(160, 224, 0.3f, cDim, "left/right: condition   up/down: scroll   B: back");
 }
 static void ctInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
@@ -4714,7 +4714,7 @@ static void drawToolsBottom(void) {
     TF(14, 142, 0.42f, 292, cCyan, "Flavors: %s", any ? fl : "none");
     TF(14, 162, 0.42f, 292, cText, "Smoothness %d (for Poffins)", b->sm);
     TC(160, 190, 0.34f, cDim, "Plant and water berries daily; a tree gives 2 to 5 berries.");
-    TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   Left/Right: jump 8   B: back");
+    TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   left/right: jump 8   B: back");
 }
 static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 0) {
@@ -5111,7 +5111,7 @@ static void drawSetBottom(void) {
     }
     if (SET_ROWS > 8) C2D_DrawRectSolid(317, 27.0f + 136.0f * (float)setScr / (float)SET_ROWS, Z_MARK, 3, 136.0f * 8.0f / (float)SET_ROWS, cDim);
     TF(6, 172, 0.36f, 308, cGC, "%s", statusMsg);
-    TF(6, 200, 0.34f, 308, cText, "up/down: pick   A or </>: change / run   B: close");
+    TF(6, 200, 0.34f, 308, cText, "up/down: pick   A or left/right: change / run   B: close");
     TF(6, 214, 0.34f, 308, cDim, "CSV file: SD card /3ds/dppt_companion/dexmarks.csv");
 }
 static void setInput(u32 down, u32 rep) {
