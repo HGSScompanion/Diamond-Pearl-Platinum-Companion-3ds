@@ -238,7 +238,7 @@ typedef struct {
 
 
 /* Gen 4 text -> plain ASCII (letters, digits and common punctuation; anything else becomes '?') */
-static void g4text(const unsigned char *p, int nWords, char *out, int outN) {
+static const unsigned char g4tab[0x1F0] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,46,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,48,49,50,51,52,53,54,55,56,57,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,65,65,65,65,65,65,0,67,69,69,69,69,73,73,73,73,0,78,79,79,79,79,79,0,0,85,85,85,85,89,0,0,97,97,97,97,97,97,0,99,101,101,101,101,105,105,105,105,0,110,111,111,111,111,111,0,0,117,117,117,117,121,0,121,0,0,83,115,0,0,0,0,0,36,0,0,33,63,44,46,46,0,47,39,39,34,34,0,0,0,40,41,77,70,43,45,42,35,61,38,126,58,59,0,0,0,0,0,0,0,0,0,0,64,0,37,0,0,0,0,0,42,42,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,95,0,0,0,0,0,0}; static void g4text(const unsigned char *p, int nWords, char *out, int outN) {
     int n = 0;
     for (int i = 0; i != nWords && n < outN - 1; i++) {
         unsigned v = rd16(p + 2 * i);
@@ -257,7 +257,7 @@ static void g4text(const unsigned char *p, int nWords, char *out, int outN) {
         else if (v == 0x1BE) c = '-';
         else if (v == 0x1BB || v == 0x246D) c = 'M';
         else if (v == 0x1BC || v == 0x246E) c = 'F';
-        else if (v >= 0x160 && v <= 0x19F) c = 'e';
+        else if (v < 0x1F0 && g4tab[v]) c = (char)g4tab[v];
         out[n++] = c;
     }
     out[n] = 0;
@@ -2117,22 +2117,27 @@ static int svDetect(const unsigned char *ga, const unsigned char *gb, int *copy)
     for (int g = 0; g != 2; g++) { int p = blkPick(ga, gb, gGen[g]); if (p >= 0) { *copy = p; return g; } }
     return -1;
 }
-static void svFreeAll(void) { free(svGen); free(svSto); svGen = svSto = NULL; svBoxOk = 0; }
+#define HOF_SZ   10928
+static unsigned char *svHof = NULL;          /* Hall of Fame block (extra save, 0x20000 / 0x60000), or NULL */
+static void svFreeAll(void) { free(svGen); free(svSto); free(svHof); svGen = svSto = svHof = NULL; svBoxOk = 0; }
+static int hofSane(const unsigned char *h) { unsigned nx = rd32(h + 10920), tot = rd32(h + 10924); return nx < 30 && tot <= 9999 && (tot >= 30 || nx == tot); }
 /* keeps copies of the chosen blocks (and stores them on the SD card) */
-static void svKeep(int pt, const unsigned char *gen, const unsigned char *sto) {
+static void svKeep(int pt, const unsigned char *gen, const unsigned char *sto, const unsigned char *hof) {
     svFreeAll();
     svGen = (unsigned char *)malloc(gGen[pt]);
     if (!svGen) return;
     memcpy(svGen, gen, gGen[pt]);
     if (sto) { svSto = (unsigned char *)malloc(gSto[pt]); if (svSto) { memcpy(svSto, sto, gSto[pt]); svBoxOk = 1; } }
+    if (hof) { svHof = (unsigned char *)malloc(HOF_SZ); if (svHof) memcpy(svHof, hof, HOF_SZ); }
     svSetGame(pt);
     sprPt = pt; sprFixed = 0; sprApply();
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(SV_FILE, "wb");
     if (!f) return;
-    unsigned char hd[8] = { 'D', 'P', 'C', '1', (unsigned char)pt, (unsigned char)svBoxOk, 0, 0 };
+    unsigned char hd[8] = { 'D', 'P', 'C', '1', (unsigned char)pt, (unsigned char)svBoxOk, (unsigned char)(svHof != NULL), 0 };
     int ok = fwrite(hd, 1, 8, f) == 8 && fwrite(svGen, 1, gGen[pt], f) == gGen[pt];
     if (ok && svBoxOk) ok = fwrite(svSto, 1, gSto[pt], f) == gSto[pt];
+    if (ok && svHof) ok = fwrite(svHof, 1, HOF_SZ, f) == HOF_SZ;
     fclose(f);
 }
 static void svLoad(void) {
@@ -2145,8 +2150,10 @@ static void svLoad(void) {
         if (g && fread(g, 1, gGen[pt], f) == gGen[pt] && blkOk(g, gGen[pt])) {
             unsigned char *s = NULL;
             if (hd[5]) { s = (unsigned char *)malloc(gSto[pt]); if (s && fread(s, 1, gSto[pt], f) != gSto[pt]) { free(s); s = NULL; } }
+            unsigned char *h = NULL;
+            if (hd[6]) { h = (unsigned char *)malloc(HOF_SZ); if (h && fread(h, 1, HOF_SZ, f) != HOF_SZ) { free(h); h = NULL; } }
             svFreeAll();
-            svGen = g; svSto = s; svBoxOk = s != NULL; svSetGame(pt);
+            svGen = g; svSto = s; svHof = h; svBoxOk = s != NULL; svSetGame(pt);
             if (!sprFixed) { sprPt = pt; sprApply(); }
             g = NULL;
         }
@@ -2171,7 +2178,11 @@ static const char *svImport(SvRead rd, void *ctx) {
                 int p = blkPick(sa, sb, gSto[g]);
                 if (p >= 0) sto = p ? sb : sa;
             }
-            svKeep(g, gen, sto);
+            unsigned char *hb = (unsigned char *)malloc(2 * HOF_SZ);
+            const unsigned char *hof = NULL;
+            if (hb && rd(0x20000, hb, HOF_SZ, ctx) && rd(0x60000, hb + HOF_SZ, HOF_SZ, ctx)) hof = hofSane(hb) ? hb : (hofSane(hb + HOF_SZ) ? hb + HOF_SZ : NULL);
+            svKeep(g, gen, sto, hof);
+            free(hb);
             if (!svGen) err = "Out of memory";
             else snprintf(syncMsg, sizeof syncMsg, "Synced %s", g ? "Platinum" : "Diamond / Pearl");
         }
@@ -2258,8 +2269,8 @@ static int svCount(int off);
 typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
 static GRow gr[IR_MAX];
 static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
-#define GSECS 8
-static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "RECORDS", "MAILBOX", "POKEDEX" };
+#define GSECS 9
+static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "RECORDS", "MAILBOX", "HALL OF FAME", "POKEDEX" };
 static const char *const gBadge[8] = { "Coal Badge", "Forest Badge", "Cobble Badge", "Fen Badge", "Relic Badge", "Mine Badge", "Icicle Badge", "Beacon Badge" };
 static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...) {
     if (ngr >= IR_MAX) return;
@@ -2525,11 +2536,51 @@ static void gBuildMail(void) {
     }
     if (!n) gAdd(cDim, 0, 0, "No mail saved in the mailbox.", NULL);
 }
+/* Hall of Fame: extra save block, 30 entries x 6 Pokemon of 60 bytes, then next index and total count */
+static const unsigned char *hofMon(int code) { return svHof + (code - 0x1000) / 6 * 364 + (code - 0x1000) % 6 * 60; }
+static void gBuildHof(void) {
+    if (!svHof) { gAdd(cDim, 0, 0, "No Hall of Fame data in this save.", NULL); gAdd(cDim, 0, 0, "Read the cartridge or a full 512 KB save again.", NULL); return; }
+    unsigned nx = rd32(svHof + 10920), tot = rd32(svHof + 10924), n = tot > 30 ? 30 : tot;
+    gAdd(cGold, 1, 0, "HALL OF FAME", "%u entries   (A: Pokemon details)", tot);
+    if (!n) { gAdd(cDim, 0, 0, "You have not entered the Hall of Fame yet.", NULL); return; }
+    for (unsigned i = 0; i != n; i++) {
+        unsigned e = (nx + 30 - 1 - i) % 30;
+        const unsigned char *en = svHof + e * 364;
+        char l[56];
+        snprintf(l, sizeof l, "Entry %u", tot - i);
+        gAdd(cGold, 1, 0, l, "%04u-%02u-%02u", 2000 + rd16(en + 360), en[362], en[363]);
+        for (int k = 0; k != 6; k++) {
+            const unsigned char *m = en + k * 60;
+            int sp = rd16(m);
+            if (sp < 1 || sp > 493) break;
+            char nm[24]; g4text(m + 12, 11, nm, sizeof nm);
+            snprintf(l, sizeof l, "%s", nm[0] ? nm : speciesNames[sp - 1]);
+            gAdd(cText, 0, 0x1000 + (int)e * 6 + k, l, "%s  Lv %d", speciesNames[sp - 1], m[2]);
+        }
+    }
+}
+static void gBuildHofDetail(void) {
+    const unsigned char *m = hofMon(gDet);
+    int sp = rd16(m);
+    char nm[24], ot[24];
+    if (sp < 1 || sp > 493) { gAdd(cDim, 0, 0, "(unreadable)", NULL); return; }
+    g4text(m + 12, 11, nm, sizeof nm); g4text(m + 34, 8, ot, sizeof ot);
+    gAdd(cGold, 1, 0, nm[0] ? nm : speciesNames[sp - 1], "%s", speciesNames[sp - 1]);
+    gAdd(cText, 0, 0, "Level", "%d", m[2]);
+    gAdd(cText, 0, 0, "Original trainer", "%s", ot);
+    gAdd(cText, 0, 0, "ID / Secret ID", "%05u / %05u", (unsigned)(rd32(m + 8) & 0xFFFF), (unsigned)(rd32(m + 8) >> 16));
+    unsigned long pid = rd32(m + 4);
+    int shiny = ((rd32(m + 8) & 0xFFFF) ^ (rd32(m + 8) >> 16) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8;
+    gAdd(cText, 0, 0, "Shiny", "%s", shiny ? "yes" : "no");
+    gAdd(cGold, 1, 0, "MOVES", NULL);
+    for (int i = 0; i != 4; i++) { int mv = rd16(m + 50 + 2 * i); if (mv > 0 && mv <= NMOVE) gAdd(cText, 0, 0, moveNames[mv], NULL); }
+}
 static void gBuild(void) {
     ngr = 0;
     if (!svGen) return;
-    if (gDet) gBuildDetail();
-    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; case 5: gBuildRecords(); break; case 6: gBuildMail(); break; default: gBuildBag(); break; }
+    if (gDet >= 0x1000) gBuildHofDetail();
+    else if (gDet) gBuildDetail();
+    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; case 5: gBuildRecords(); break; case 6: gBuildMail(); break; case 7: gBuildHof(); break; default: gBuildBag(); break; }
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
@@ -2557,23 +2608,25 @@ static void drawGameBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "GAME SAVE INFO");
     if (gDet) {
-        Mon m;
-        if (svGen && gMon(gDet, &m) && !m.egg && dxBin && dxSlotN[m.species]) {
-            dxBackView = 0; dxLoadSprite(dxSlotFirst[m.species]);
-            if (dxTexOk) dxDrawSprite(m.shiny ? 1 : 0, 100, 60, 1.5f);
+        Mon m; int dsp = 0, dsh = 0;
+        if (svGen && gDet >= 0x1000) { if (svHof) { dsp = rd16(hofMon(gDet)); dsh = 0; } }
+        else if (svGen && gMon(gDet, &m) && !m.egg) { dsp = m.species; dsh = m.shiny; }
+        if (dsp >= 1 && dsp <= 493 && dxBin && dxSlotN[dsp]) {
+            dxBackView = 0; dxLoadSprite(dxSlotFirst[dsp]);
+            if (dxTexOk) dxDrawSprite(dsh ? 1 : 0, 100, 60, 1.5f);
         }
         TC(160, 216, 0.34f, cDim, "B: back");
         return;
     }
     for (int r = 0; r != GSECS; r++) {
-        float y = (float)(28 + r * 23);
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 21, r == gSec ? cCursor : cPanel);
-        TF(18, y + 2, 0.45f, 284, cText, "%s", gSecName[r]);
+        float y = (float)(27 + r * 20);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 18, r == gSec ? cCursor : cPanel);
+        TF(18, y + 1, 0.42f, 284, cText, "%s", gSecName[r]);
     }
-    TC(160, 220, 0.34f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
+    TC(160, 224, 0.3f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
 }
 static void gSelect(int sec) {
-    if (sec == 7) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
+    if (sec == 8) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
     gSec = sec; gCur = gScr = 0; gBuild();
 }
 static void gameInput(u32 down, u32 rep) {
@@ -2588,7 +2641,7 @@ static void gameInput(u32 down, u32 rep) {
     if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != GSECS; r++) if (t.py >= 28 + r * 23 && t.py < 49 + r * 23) gSelect(r);
+        for (int r = 0; r != GSECS; r++) if (t.py >= 27 + r * 20 && t.py < 45 + r * 20) gSelect(r);
     }
 }
 
@@ -2965,7 +3018,7 @@ static void drawMapBottom(void) {
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
-        if (down & KEY_B) { if (mpFind == 2 && mpRetTools) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 6; return; } if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
+        if (down & KEY_B) { if (mpFind == 2 && mpRetTools == 1) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 6; return; } if (mpFind == 1 && mpRetTools == 2) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 0; return; } if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
         if (rep & KEY_DOWN) mpCur++;
         if (rep & KEY_UP) mpCur--;
         if ((rep & KEY_RIGHT) || (down & KEY_R)) mpCur += 10;
@@ -3310,9 +3363,9 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlScr = 0, tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 7
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries", "Music explorer", "TMs and HMs", "Progress dashboard" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles", "All 92 TMs and 8 HMs: moves and where to find them", "Badges, Pokedex, walkthrough and the next step" };
+#define TOOLS_N 9
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries", "Music explorer", "TMs and HMs", "Progress dashboard", "Item finder", "Contests and Poffins" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles", "All 92 TMs and 8 HMs: moves and where to find them", "Badges, Pokedex, walkthrough and the next step", "Where to find every item on the map", "Contest ranks and the best berries for each Poffin" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
@@ -3729,8 +3782,8 @@ static void cryInput(u32 down, u32 rep) {
 #define MUS_FILE "romfs:/music.bin"
 #define MUS_FR 1024
 #define MUS_NB 4
-#define MUS_MAXL 400
-#define MUS_NCAT 5
+#define MUS_MAXL 1000
+#define MUS_NCAT 6
 static sd_pack mPk;
 static sd_player *mPl = NULL;
 static u8 *mBin = NULL;
@@ -3742,7 +3795,7 @@ static volatile int musRun = 0, musReq = -2, musEnded = 0, musPaused = 0;
 static int musOk = 0, musCat = 0, musSel = 0, musScr = 0, musCur = -1, musAuto = 0;
 static int musList[MUS_MAXL], nMusList = 0;
 static char musMsg[64] = "";
-static const char *const musCatName[MUS_NCAT] = { "All", "Songs", "Battle", "Jingles", "Alt" };
+static const char *const musCatName[MUS_NCAT] = { "All", "Songs", "Battle", "Jingles", "Alt", "Effects" };
 static void musMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, musVol * 0.18f);
     ndspChnSetMix(2, mix);
@@ -3751,7 +3804,7 @@ static void musBuildList(void) {
     nMusList = 0;
     for (int i = 0; i != mPk.nSong && nMusList < MUS_MAXL; i++) {
         int c = sd_songCat(&mPk, i);
-        if (musCat == 0 || c == musCat - 1) musList[nMusList++] = i;
+        if (musCat == 0 ? c != 4 : c == musCat - 1) musList[nMusList++] = i;
     }
     if (musSel >= nMusList) musSel = nMusList ? nMusList - 1 : 0;
     if (musSel < 0) musSel = 0;
@@ -3845,8 +3898,8 @@ static void drawMusTop(void) {
 static void drawMusBottom(void) {
     if (!musOk) { TF(8, 40, 0.42f, 304, cDim, "%s", musMsg[0] ? musMsg : "Not available"); TF(8, 220, 0.36f, 304, cDim, "B: back"); return; }
     for (int c = 0; c != MUS_NCAT; c++) {
-        C2D_DrawRectSolid(c * 64.0f + 1, 26, Z_ROW, 62, 17, c == musCat ? cCursor : cPanel);
-        TC(c * 64.0f + 32, 28, 0.38f, c == musCat ? cGold : cText, "%s", musCatName[c]);
+        C2D_DrawRectSolid(c * 53.0f + 1, 26, Z_ROW, 51, 17, c == musCat ? cCursor : cPanel);
+        TC(c * 53.0f + 26, 28, 0.34f, c == musCat ? cGold : cText, "%s", musCatName[c]);
     }
     for (int r = 0; r != 8; r++) {
         int k = musScr + r; if (k >= nMusList) break;
@@ -3893,7 +3946,7 @@ static void musInput(u32 down, u32 rep) {
     if (down & KEY_Y) musAuto = !musAuto;
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < MUS_NCAT) { musCat = c; musSel = musScr = 0; musBuildList(); } }
+        if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 53.0f); if (c >= 0 && c < MUS_NCAT) { musCat = c; musSel = musScr = 0; musBuildList(); } }
         else if (t.py >= 46 && t.py < 198) {
             int k = musScr + (t.py - 46) / 19;
             if (k < nMusList) { if (k == musSel && musList[k] != musCur) musPlay(musList[k]); musSel = k; }
@@ -3997,6 +4050,51 @@ static void drawPrBottom(void) {
     prBar(152, "Party", np, 6, cText);
     TC(160, 206, 0.34f, cDim, "B: back");
 }
+
+/* ----- Contests and Poffins: which berries make which Poffin (flavor -> contest condition) ----- */
+static int ctCur = 0, ctScr = 0, ctN = 0, ctList[80];
+static const char *const ctCond[5] = { "Cool", "Beauty", "Cute", "Smart", "Tough" };
+static const char *const ctFlav[5] = { "Spicy", "Dry", "Sweet", "Sour", "Bitter" };
+static const int ctFi[5] = { 0, 1, 2, 4, 3 };     /* berry flavor index (spicy dry sweet bitter sour) behind each condition */
+static void ctBuild(void) {
+    ctN = 0;
+    int f = ctFi[ctCur];
+    for (int i = 0; i != NBERRY && ctN < 80; i++) if (berryTab[i].fl[f] > 0) ctList[ctN++] = i;
+    for (int i = 1; i < ctN; i++) { int v = ctList[i], j = i - 1; while (j >= 0 && (berryTab[ctList[j]].fl[f] < berryTab[v].fl[f] || (berryTab[ctList[j]].fl[f] == berryTab[v].fl[f] && berryTab[ctList[j]].sm > berryTab[v].sm))) { ctList[j + 1] = ctList[j]; j--; } ctList[j + 1] = v; }
+    ctScr = 0;
+}
+static void drawCtTop(void) {
+    T(8, 1, 0.6f, cText, "CONTESTS AND POFFINS");
+    TC(200, 38, 0.5f, cGold, "Super Contests: Cool, Beauty, Cute, Smart, Tough");
+    TC(200, 64, 0.4f, cText, "Ranks: Normal, Great, Ultra, Master");
+    TC(200, 88, 0.4f, cText, "Rounds: Visual, Dance, Acting");
+    TC(200, 122, 0.4f, cGold, "Poffins raise a condition by flavor:");
+    TC(200, 144, 0.38f, cText, "Spicy: Cool    Dry: Beauty    Sweet: Cute");
+    TC(200, 164, 0.38f, cText, "Sour: Smart    Bitter: Tough");
+    TC(200, 196, 0.34f, cDim, "Berries below are ranked by that flavor (lowest smoothness first).");
+}
+static void drawCtBottom(void) {
+    for (int c = 0; c != 5; c++) {
+        C2D_DrawRectSolid(c * 64.0f + 1, 26, Z_ROW, 62, 17, c == ctCur ? cCursor : cPanel);
+        TC(c * 64.0f + 32, 28, 0.38f, c == ctCur ? cGold : cText, "%s", ctCond[c]);
+    }
+    TC(160, 48, 0.36f, cDim, "%s flavor: best berries", ctFlav[ctCur]);
+    for (int i = 0; i != 8 && ctScr + i < ctN; i++) {
+        const Berry *b = &berryTab[ctList[ctScr + i]];
+        float y = 64.0f + i * 19;
+        TF(10, y, 0.4f, 150, cText, "%s", itemNames[b->id]);
+        TRF(310, y, 0.38f, 150, cGold, "%d  (smooth %d)", b->fl[ctFi[ctCur]], b->sm);
+    }
+    TC(160, 224, 0.3f, cDim, "L/R: condition   Up/Down: scroll   B: back");
+}
+static void ctInput(u32 down, u32 rep) {
+    if (down & KEY_B) { tlSub = 0; return; }
+    if (down & (KEY_R | KEY_RIGHT)) { ctCur = (ctCur + 1) % 5; ctBuild(); }
+    if (down & (KEY_L | KEY_LEFT)) { ctCur = (ctCur + 4) % 5; ctBuild(); }
+    if ((rep & KEY_DOWN) && ctScr + 8 < ctN) ctScr++;
+    if ((rep & KEY_UP) && ctScr > 0) ctScr--;
+    if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < 5) { ctCur = c; ctBuild(); } } }
+}
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -4021,6 +4119,7 @@ static void drawToolsTop(void) {
     if (tlSub == 5) { drawMusTop(); return; }
     if (tlSub == 6) { drawTmTop(); return; }
     if (tlSub == 7) { drawPrTop(); return; }
+    if (tlSub == 9) { drawCtTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -4032,13 +4131,14 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 7 ? "PROGRESS" : tlSub == 6 ? "TMs AND HMs" : tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 9 ? "CONTESTS" : tlSub == 7 ? "PROGRESS" : tlSub == 6 ? "TMs AND HMs" : tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
     if (tlSub == 3) { drawMvBottom(); return; }
     if (tlSub == 4) { drawCryBottom(); return; }
     if (tlSub == 5) { drawMusBottom(); return; }
     if (tlSub == 6) { drawTmBottom(); return; }
     if (tlSub == 7) { drawPrBottom(); return; }
+    if (tlSub == 9) { drawCtBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -4059,7 +4159,7 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = "mapdata.bin is missing"; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
@@ -4069,6 +4169,7 @@ static void toolsInput(u32 down, u32 rep) {
     if (tlSub == 5) { musInput(down, rep); return; }
     if (tlSub == 6) { tmInput(down, rep); return; }
     if (tlSub == 7) { if (down & KEY_B) tlSub = 0; return; }
+    if (tlSub == 9) { ctInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
@@ -4114,6 +4215,35 @@ static void marksImport(void) {
     fclose(f);
     memcpy(dxMark, nm, sizeof nm); dxMarksSave();
     snprintf(toastB, sizeof toastB, "Loaded %d marks from dexmarks.csv", n); statusMsg = toastB;
+}
+/* full copy of the cartridge save to the SD card (the cartridge itself is only read) */
+static void backupCart(void) {
+    bool in = false;
+    if (R_FAILED(FSUSER_CardSlotIsInserted(&in)) || !in) { statusMsg = "No cartridge in the slot"; return; }
+    FS_CardType ct;
+    if (!R_FAILED(FSUSER_GetCardType(&ct)) && ct != CARD_TWL) { statusMsg = "That is a 3DS cartridge, not DS"; return; }
+    if (R_FAILED(pxiDevInit())) { statusMsg = "Can't open card access"; return; }
+    int ir = 1;
+    unsigned long j = spiProbe(1);
+    if (!j) { ir = 0; j = spiProbe(0); }
+    unsigned char *d = j ? (unsigned char *)malloc(0x80000) : NULL;
+    int ok = d != NULL;
+    for (u32 o = 0; ok && o < 0x80000; o += 0x10000) ok = !R_FAILED(spiReadSave(ir, o, d + o, 0x10000));
+    pxiDevExit();
+    if (!j) { statusMsg = "No flash save chip found"; return; }
+    if (!ok) { free(d); statusMsg = "Read failed"; return; }
+    int blank = 1; for (u32 i = 0; i != 0x80000 && blank; i++) blank = d[i] == 0xFF;
+    if (blank) { free(d); statusMsg = "The save chip is empty"; return; }
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    time_t now = time(NULL); struct tm *tmv = localtime(&now);
+    static char nm[64];
+    snprintf(nm, sizeof nm, "backup_%04d%02d%02d_%02d%02d%02d.sav", tmv->tm_year + 1900, tmv->tm_mon + 1, tmv->tm_mday, tmv->tm_hour, tmv->tm_min, tmv->tm_sec);
+    char path[160]; snprintf(path, sizeof path, "%s/%s", SAVE_DIR, nm);
+    FILE *f = fopen(path, "wb");
+    int w = f && fwrite(d, 1, 0x80000, f) == 0x80000;
+    if (f) fclose(f);
+    free(d);
+    if (w) { snprintf(toastB, sizeof toastB, "Saved %s", nm); statusMsg = toastB; ledFlash(); } else statusMsg = "Could not write the backup file";
 }
 static void setOpenIt(void);
 static void homeAct(int r) {
@@ -4296,8 +4426,8 @@ static void unusedKeep(void) { (void)homeScr; }
 
 
 /* ----- Settings ----- */
-#define SET_ROWS 12
-static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)", "Menu music" };
+#define SET_ROWS 13
+static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)", "Menu music", "Back up cartridge save to SD" };
 static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
@@ -4325,6 +4455,7 @@ static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, ne
     else if (r == 8) { setOpen = 0; saveOpen = 1; }
     else if (r == 9) marksExport();
     else if (r == 10) marksImport();
+    else if (r == 12) backupCart();
     else if (r == 11) { if (menuSong >= 0) { menuSong = -1; crySaveCfg(); statusMsg = "Menu music is off"; } else statusMsg = "Pick a song in Music explorer: SELECT"; }
 }
 static void drawSetTop(void) {
@@ -4346,11 +4477,11 @@ static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "SETTINGS");
     for (int r = 0; r != SET_ROWS; r++) {
-        float y = 27.0f + r * 17;
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 15, r == setCur ? cCursor : cPanel);
-        TF(18, y, 0.38f, 190, cText, "%s", setLbl[r]);
+        float y = 27.0f + r * 16;
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 14, r == setCur ? cCursor : cPanel);
+        TF(18, y - 1, 0.36f, 190, cText, "%s", setLbl[r]);
         char v[32]; setVal(r, v, sizeof v);
-        TRF(302, y, 0.38f, 110, cGold, "%s", v);
+        TRF(302, y - 1, 0.36f, 110, cGold, "%s", v);
     }
 }
 static void setInput(u32 down, u32 rep) {
@@ -4362,7 +4493,7 @@ static void setInput(u32 down, u32 rep) {
     if (down & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 17 && t.py < 42 + r * 17) { setCur = r; setChange(r, 0); }
+        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 16 && t.py < 41 + r * 16) { setCur = r; setChange(r, 0); }
     }
 }
 int main(void) {

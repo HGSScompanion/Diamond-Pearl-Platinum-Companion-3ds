@@ -2,5 +2,5 @@
    Smallest increase possible: MICRO (max 15), then MINOR (max 63). */
 #define APP_VER_MAJOR 1
 #define APP_VER_MINOR 2
-#define APP_VER_MICRO 6
-#define APP_VERSION   "1.2.6"
+#define APP_VER_MICRO 7
+#define APP_VERSION   "1.2.7"

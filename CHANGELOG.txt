@@ -1,3 +1,11 @@
+1.2.7
+- Game save info has a Hall of Fame section: every entry with its date, your Pokemon, and each Pokemon's moves and details (read the cartridge or a save again to load it).
+- New Companion tools: Item finder and Contests and Poffins (best berries for each condition).
+- Music explorer has an Effects tab (764 game sound effects); the All tab keeps songs only.
+- Settings can back up the whole cartridge save to the SD card (backup_DATE.sav).
+- Special characters in names (for example a crown symbol) and accented letters now show properly.
+- The Companion tools list scrolls.
+
 1.2.6
 - Pokedex marks and the time-of-day setting are now kept in this app's own folder (3ds/dppt_companion) instead of sharing the HeartGold and SoulSilver app's files.
 
