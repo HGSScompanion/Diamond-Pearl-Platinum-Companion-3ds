@@ -79,7 +79,7 @@ static u32 cBg, cBg2, cPanel, cRow, cSel, cCursor, cRed, cRed2, cText, cDim,
 static void initColors(void) {
     cOn  = RGB(0xf8, 0xf8, 0xf8);      /* text on red / green fills */
     cInk = RGB(0x14, 0x16, 0x1f);
-    if (theme) {
+    if (0) {
         cBg     = RGB(0xe9, 0xec, 0xf3);
         cBg2    = RGB(0xdf, 0xe3, 0xed);
         cPanel  = RGB(0xd2, 0xd7, 0xe4);
@@ -117,7 +117,7 @@ static void initColors(void) {
         cHere   = RGB(0x6b, 0x55, 0x1f);   /* the course you are visiting now */
     }
     cRed  = RGB(0xd8, 0x2f, 0x3f);
-    cRed2 = RGB(0x8e, 0x1c, 0x2b);
+    cRed2 = RGB(0x8e, 0x1c, 0x2b); themeApply();
 }
 
 
@@ -3653,9 +3653,9 @@ static void dyBuild(void) {
     if (dyCur >= dyScr + 8) dyScr = dyCur - 7;
     if (dyScr < 0) dyScr = 0;
 }
-static int dyDet = 0;
+static int dyDet = 0, dyMenu = 1;
 static void dyLoad(void) {
-    dyDet = 0;
+    dyDet = 0; dyMenu = 1;
     memset(dyTick, 0, sizeof dyTick);
     dyNow();
     FILE *f = fopen(DY_FILE, "rb");
@@ -3686,7 +3686,7 @@ static void drawDailyTop(void) {
     TR(392, 6, 0.4f, cDim, "%s", dyDay[dyWday]);
     for (int i = 0; i != 8 && dyScr + i < dyN; i++) {
         int k = dyScr + i, e = dyList[k]; float y = 30.0f + i * 25;
-        if (k == dyCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        if (k == dyCur && !dyMenu) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
         TF(10, y, 0.5f, 330, dyTick[e] ? cGC : cText, "%s", dyEv[e].name);
         if (dyTab == 1) {
             int m = dyEv[e].mask, d = 0; while (!((m >> d) & 1)) d++;
@@ -3696,7 +3696,22 @@ static void drawDailyTop(void) {
     }
     if (!dyN) TC(200, 100, 0.45f, cDim, "Nothing here.");
 }
+static int dyLeft(int tab) { int n = 0, t = 0; for (int i = 0; i != DY_N; i++) { int all = dyEv[i].mask == DY_ALL; if (tab == 0 ? (dyEv[i].mask >> dyWday) & 1 : !all) { n++; t += dyTick[i]; } } return n - t; }
 static void drawDailyBottom(void) {
+    if (dyMenu) {
+        C2D_DrawRectSolid(0, 27, Z_ROW, 320, 17, cDark);
+        TF(8, 29, 0.4f, 300, cGold, "Events");
+        static const char *const nm[2] = { "Today", "This week" };
+        for (int r = 0; r != 2; r++) {
+            float y = 46.0f + (float)r * 18.5f;
+            C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, r == dyTab ? cCursor : ((r & 1) ? cRow : cPanel));
+            TF(16, y + 2, 0.4f, 200, r == dyTab ? cText : cDim, "%s", nm[r]);
+            TRF(312, y + 2, 0.36f, 90, dyLeft(r) ? cGold : cGC, "%d to do", dyLeft(r));
+        }
+        TF(4, 214, 0.32f, 312, cDim, "up/down: page   A: read   B: back");
+        TF(4, 226, 0.32f, 312, cDim, dyTab == 0 ? "Ticks clear every day" : "Ticks clear every week");
+        return;
+    }
     if (dyN) {
         const DyEv *e = &dyEv[dyList[dyCur]];
         TF(12, 32, 0.5f, 296, cGold, "%s", e->name);
@@ -3705,15 +3720,22 @@ static void drawDailyBottom(void) {
     }
     TC(160, 176, 0.34f, cDim, dyTab == 0 ? "Ticks clear every day" : "Ticks clear every week");
     TC(160, 190, 0.34f, cDim, dyDet ? "Y: tick or untick" : "A: details   Y: tick   L/R: Today / This week");
-    TC(160, 206, 0.34f, cDim, "B: back");
+    TC(160, 206, 0.34f, cDim, "B: back to the list of pages");
 }
 static void dailyInput(u32 down, u32 rep) {
+    if (dyMenu) {
+        if (down & KEY_B) { tlSub = 0; return; }
+        if ((rep & (KEY_UP | KEY_DOWN)) || (down & (KEY_L | KEY_R))) { dyTab = !dyTab; dyCur = dyScr = 0; dyBuild(); }
+        if (down & KEY_A) dyMenu = 0;
+        if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 46 && t.py < 46 + 2 * 18.5f) { int r = (int)((t.py - 46) / 18.5f); if (r == dyTab) dyMenu = 0; else { dyTab = r; dyCur = dyScr = 0; dyBuild(); } } }
+        return;
+    }
     if (dyDet) {
         if (down & KEY_B) dyDet = 0;
         if ((down & KEY_Y) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
         return;
     }
-    if (down & KEY_B) { tlSub = 0; return; }
+    if (down & KEY_B) { dyMenu = 1; return; }
     if (down & (KEY_L | KEY_R)) { dyTab = !dyTab; dyCur = dyScr = 0; }
     if (rep & KEY_DOWN) dyCur++;
     if (rep & KEY_UP) dyCur--;
@@ -3829,7 +3851,7 @@ static void cryLoadCfg(void) {
     if (v >= '0' && v <= '9') cryVol = v - '0'; else if (v == 'A') cryVol = 10;
     if (m >= '0' && m <= '9') musVol = m - '0'; else if (m == 'A') musVol = 10;
     if (sv >= '0' && sv <= '9') sfxVol = sv - '0'; else if (sv == 'A') sfxVol = 10;
-    if (th == '1') theme = 1;
+    if (th >= '0' && th <= '4') theme = th - '0';
     if (bt == '1') bigText = 1;
     { int ml = fgetc(f), mh = fgetc(f); menuSong = (ml >= 0 && mh >= 0 && (ml | mh)) ? ((mh << 8) | ml) - 1 : -1; if (menuSong > 1000) menuSong = -1; }
     fclose(f);
@@ -3837,7 +3859,7 @@ static void cryLoadCfg(void) {
 static void crySaveCfg(void) {
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(CRY_CFG, "wb");
-    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc(theme ? '1' : '0', f); fputc(bigText ? '1' : '0', f); fputc((menuSong + 1) & 255, f); fputc(((menuSong + 1) >> 8) & 255, f); fclose(f); }
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc('0' + theme, f); fputc(bigText ? '1' : '0', f); fputc((menuSong + 1) & 255, f); fputc(((menuSong + 1) >> 8) & 255, f); fclose(f); }
 }
 static void cryMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
@@ -4300,12 +4322,10 @@ static void drawPrBottom(void) {
     if (!svGen) { TC(160, 100, 0.4f, cDim, "Nothing to show yet"); TC(160, 206, 0.34f, cDim, "B: back"); return; }
     int jb = svGen[svTrOff + 0x1A], nb = 0; for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
     int sc = svCount(4), ss = svCount(0x44), steps = 0; for (int i = 0; i != W_NSTEPS; i++) steps += wtDone(i);
-    int np = svGen[svPartyOff - 4] > 6 ? 6 : svGen[svPartyOff - 4];
     prBar(32, "Badges", nb, 8, cGC);
     prBar(62, "Pokedex caught", sc, 493, cGC);
     prBar(92, "Pokedex seen", ss, 493, cCyan);
     prBar(122, "Walkthrough steps", steps, W_NSTEPS, cGold);
-    prBar(152, "Party", np, 6, cText);
     TC(160, 206, 0.34f, cDim, "B: back");
 }
 
@@ -4744,6 +4764,22 @@ static void drawAboutBottom(void) {
 static void unusedKeep(void) { (void)homeScr; (void)mvLoad; (void)tlScr; }
 
 
+/* ----- Themes: the colour accent follows the game you play (Settings can pin one) ----- */
+static const char *const themeNm[4] = { "Diamond", "Pearl", "Platinum", "Classic" };
+static int themeEff(void) {
+    if (theme >= 1 && theme <= 4) return theme - 1;
+    if (dxMyVer >= 1 && dxMyVer <= 3) return dxMyVer - 1;
+    if (svGen) return svGame ? 2 : 0;
+    return 3;
+}
+static void themeApply(void) {
+    switch (themeEff()) {
+    case 0: cRed = RGB(0x4a, 0x78, 0xc8); cRed2 = RGB(0x2c, 0x4a, 0x8a); cCursor = RGB(0x3d, 0x68, 0xb8); break;
+    case 1: cRed = RGB(0xd0, 0x68, 0x9a); cRed2 = RGB(0x8f, 0x3a, 0x63); cCursor = RGB(0x9c, 0x4a, 0x78); break;
+    case 2: cRed = RGB(0x7a, 0x82, 0x94); cRed2 = RGB(0x4c, 0x52, 0x64); cCursor = RGB(0x59, 0x62, 0x7a); break;
+    default: break;
+    }
+}
 /* ----- Settings ----- */
 #define SET_ROWS 14
 static int setScr = 0;
@@ -4751,7 +4787,7 @@ static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Sync from g
 static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; setScr = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
-    case 0: snprintf(o, n, "< %s >", theme ? "Light" : "Dark"); break;
+    case 0: if (theme) snprintf(o, n, "< %s >", themeNm[theme - 1]); else snprintf(o, n, "< Auto: %s >", themeNm[themeEff()]); break;
     case 1: snprintf(o, n, "< %s >", bigText ? "Large" : "Normal"); break;
     case 2: snprintf(o, n, "DS cart in slot"); break;
     case 3: snprintf(o, n, "< %s >", autoSync ? "ON" : "OFF"); break;
@@ -4770,7 +4806,7 @@ static void setVal(int r, char *o, size_t n) {
 static int setLimit(int v) { return v < 0 ? 0 : v > 10 ? 10 : v; }
 static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, next, open) */
     switch (r) {
-    case 0: theme = !theme; initColors(); crySaveCfg(); break;
+    case 0: theme = (theme + (dir ? dir : 1) + 5) % 5; initColors(); crySaveCfg(); break;
     case 1: bigText = !bigText; crySaveCfg(); break;
     case 2: if (!dir) syncCart(); break;
     case 3: autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; break;
@@ -4859,6 +4895,7 @@ int main(void) {
         hidScanInput();
         u32 down = hidKeysDown();
         u32 rep  = repeatKeys(down, hidKeysHeld());
+        { static int lastTh = -9; int k = themeEff(); if (k != lastTh) { lastTh = k; initColors(); } }
         { circlePosition cp; hidCircleRead(&cp); static int cpT = 0; cpT++;
           if (cp.dy > 40 || cp.dy < -40 || cp.dx > 40 || cp.dx < -40) {
               if (cpT % 6 == 1) { if (cp.dy > 40) rep |= KEY_UP; if (cp.dy < -40) rep |= KEY_DOWN; if (cp.dx > 40) rep |= KEY_RIGHT; if (cp.dx < -40) rep |= KEY_LEFT; }

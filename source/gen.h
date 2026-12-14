@@ -17,3 +17,4 @@
 #include "regdex.h"
 #include <errno.h>
 static int dxToolsRet = 0, dxToolsBack = 0;
+static void themeApply(void);
