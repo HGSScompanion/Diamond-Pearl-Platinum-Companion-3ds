@@ -1,3 +1,6 @@
+1.2.6
+- Pokedex marks and the time-of-day setting are now kept in this app's own folder (3ds/dppt_companion) instead of sharing the HeartGold and SoulSilver app's files.
+
 1.2.5
 - Menu music: in the Music explorer press SELECT on a song to play it on the main menu (SELECT again turns it off). Settings has a Menu music switch.
 - Music volume is set in Settings.

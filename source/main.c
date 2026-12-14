@@ -30,7 +30,7 @@ typedef struct {
     const char *held;    /* Pokemon only: held item, or NULL */
 } Entry;
 #define SAVE_ROOT "sdmc:"
-#define SAVE_DIR  SAVE_ROOT "/3ds/pokewalker"
+#define SAVE_DIR  SAVE_ROOT "/3ds/dppt_companion"
 
 static int theme = 0;
            /* 0 dark, 1 light */
@@ -1241,7 +1241,7 @@ static void dxMarksLoad(void) {
 }
 
 static void dxMarksSave(void) {
-    FILE *f = fopen(DX_MARKS, "wb");
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777); FILE *f = fopen(DX_MARKS, "wb");
     if (!f) return;
     fputc(dxMyVer, f); fwrite(dxMark + 1, 1, NSPEC, f); fclose(f);
 }
@@ -4340,7 +4340,7 @@ static void drawSetTop(void) {
     if (svGen) { char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm); TC(200, 176, 0.45f, cText, "Save loaded: %s (%s)", nm, svGame ? "Platinum" : "Diamond / Pearl"); }
     else TC(200, 176, 0.42f, cDim, "No game save loaded yet.");
     if (statusMsg[0]) TC(200, 210, 0.42f, cGold, "%s", statusMsg);
-    else TC(200, 210, 0.34f, cDim, "B: back   CSV file: pokewalker folder on the SD card");
+    else TC(200, 210, 0.34f, cDim, "B: back   CSV file: 3ds/dppt_companion on the SD card");
 }
 static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
