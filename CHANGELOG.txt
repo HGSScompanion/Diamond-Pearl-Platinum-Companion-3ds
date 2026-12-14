@@ -1,3 +1,8 @@
+1.2.3
+- The main menu top screen shows your save summary (name, play time, badges, Pokedex counts) and the next walkthrough step.
+- New Companion tools page: TMs and HMs. All 92 TMs and 8 HMs with their moves; A shows where to find each one on the map.
+- New Companion tools page: Progress dashboard with badges, Pokedex, walkthrough steps and your next step.
+
 1.2.2
 - Map pictures are twice as sharp (8 pixels per tile, 4 for the biggest maps) and drawn smoothly.
 - Map pictures have time-of-day looks (morning, day, evening, night): SELECT cycles Auto / Morning / Day / Evening / Night.

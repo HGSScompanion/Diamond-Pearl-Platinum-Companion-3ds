@@ -2788,6 +2788,7 @@ static void fnBuildPlaces(int it) {
 
 /* ----- map pictures (romfs:/mapimg.bin "MPI1": rendered from the game's map models) ----- */
 static int mpImgS = 4, mpImgTod = -1, mpBig = 0;
+static int tlOpen, tlSub, mpRetTools;
 static void mpPlot(float cx, float cy, float mw, float mh, float ly);
 static const char *todName(void) { static const char *const n[5] = { "auto", "morning", "day", "evening", "night" }; todLoad(); return n[todSet]; }
 static void todCycle(void) {
@@ -2964,7 +2965,7 @@ static void drawMapBottom(void) {
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
-        if (down & KEY_B) { if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
+        if (down & KEY_B) { if (mpFind == 2 && mpRetTools) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 6; return; } if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
         if (rep & KEY_DOWN) mpCur++;
         if (rep & KEY_UP) mpCur--;
         if ((rep & KEY_RIGHT) || (down & KEY_R)) mpCur += 10;
@@ -3308,10 +3309,10 @@ static const Berry berryTab[] = {
 static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very hard", "Super hard" };
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
-static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 5
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries", "Music explorer" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles" };
+static int tlScr = 0, tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
+#define TOOLS_N 7
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries", "Music explorer", "TMs and HMs", "Progress dashboard" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles", "All 92 TMs and 8 HMs: moves and where to find them", "Badges, Pokedex, walkthrough and the next step" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
@@ -3904,6 +3905,90 @@ static void musFrame(void) {
     if (!musOk) return;
     if (musAuto && musCur >= 0 && musEnded && !mPl->playing && mPl->cPos >= mPl->cN) musAdvance();
 }
+
+/* ----- TMs and HMs: every machine, its move, and where to get it (A opens the map finder) ----- */
+static int tmCur = 0, tmScr = 0;
+static void tmFix(void) {
+    if (tmCur < 0) tmCur = 0;
+    if (tmCur >= NTMS) tmCur = NTMS - 1;
+    if (tmCur < tmScr) tmScr = tmCur;
+    if (tmCur >= tmScr + 8) tmScr = tmCur - 7;
+}
+static void tmLabel(int i, char *o, size_t n) { if (i < NTM) snprintf(o, n, "TM%02d", i + 1); else snprintf(o, n, "HM%02d", i - (NTM - 1)); }
+static void drawTmTop(void) {
+    T(8, 1, 0.6f, cText, "TMs AND HMs");
+    TR(392, 6, 0.4f, cDim, "%d / %d", tmCur + 1, NTMS);
+    if (!dxBin) { TC(200, 110, 0.42f, cDim, "pokedex.bin is missing"); return; }
+    for (int i = 0; i != 8 && tmScr + i < NTMS; i++) {
+        int k = tmScr + i, mv = dxRd16(dxTmList() + 2 * k); float y = 30.0f + i * 25;
+        char lb[8]; tmLabel(k, lb, sizeof lb);
+        if (k == tmCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        TF(10, y, 0.5f, 70, cGold, "%s", lb);
+        TF(80, y, 0.5f, 220, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+        if (mv > 0 && mv < NMOVE + 1) { const u8 *m = dxMoveTab() + 5 * mv; TRF(392, y, 0.4f, 90, cDim, "%s", m[2] ? (snprintf(toastB, 8, "Pow %d", m[2]), toastB) : "status"); }
+    }
+}
+static void drawTmBottom(void) {
+    if (!dxBin) return;
+    int mv = dxRd16(dxTmList() + 2 * tmCur); char lb[8]; tmLabel(tmCur, lb, sizeof lb);
+    TC(160, 36, 0.6f, cGold, "%s", lb);
+    TC(160, 62, 0.5f, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+    if (mv > 0 && mv < NMOVE + 1) {
+        const u8 *m = dxMoveTab() + 5 * mv;
+        char pw[8], ac[8];
+        if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-");
+        if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
+        TC(160, 90, 0.42f, cText, "Type %s   Power %s   Accuracy %s   PP %d", dxTypeName[m[0] < 18 ? m[0] : 9], pw, ac, m[4]);
+    }
+    TC(160, 130, 0.4f, cText, "A: where to find it (Map data)");
+    TC(160, 150, 0.34f, cDim, "The Pokedex entry of each Pokemon says which can learn it.");
+    TC(160, 206, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   B: back");
+}
+static void tmInput(u32 down, u32 rep) {
+    if (down & KEY_B) { tlSub = 0; return; }
+    if (rep & KEY_DOWN) tmCur++;
+    if (rep & KEY_UP) tmCur--;
+    if (rep & KEY_RIGHT) tmCur += 10;
+    if (rep & KEY_LEFT) tmCur -= 10;
+    if (down & KEY_R) tmCur += 8;
+    if (down & KEY_L) tmCur -= 8;
+    tmFix();
+    if (down & KEY_A) {
+        if (!mpLoad()) { statusMsg = "mapdata.bin is missing"; return; }
+        tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 1;
+        fnBuildPlaces(328 + tmCur);
+    }
+}
+
+/* ----- Progress dashboard: how far along you are (from your save and the walkthrough) ----- */
+static void prBar(float y, const char *lb, int v, int mx, u32 col) {
+    TF(14, y, 0.42f, 150, cText, "%s", lb);
+    TRF(306, y, 0.42f, 120, cGold, "%d / %d", v, mx);
+    C2D_DrawRectSolid(14, y + 16, Z_ROW, 292, 5, cPanel);
+    if (mx > 0) C2D_DrawRectSolid(14, y + 16, Z_MARK, 292.0f * v / mx, 5, col);
+}
+static void drawPrTop(void) {
+    T(8, 1, 0.6f, cText, "PROGRESS DASHBOARD");
+    if (!svGen) { TC(200, 100, 0.5f, cDim, "No game save loaded."); TC(200, 124, 0.38f, cDim, "Save data (or Settings) reads your cartridge."); return; }
+    char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm);
+    TC(200, 40, 0.65f, cGold, "%s", nm);
+    TC(200, 68, 0.45f, cText, "Play time %u:%02u:%02u   Trainer ID %05u", (unsigned)rd16(svGen + svTrOff + 0x22), svGen[svTrOff + 0x24], svGen[svTrOff + 0x25], (unsigned)rd16(svGen + svTrOff + 0x10));
+    int nx = wtNext();
+    if (nx >= 0) { TF(20, 108, 0.42f, 360, cGold, "Next: %s", wStep[nx].t); TF(20, 128, 0.36f, 360, cDim, "%s", wStep[nx].d); }
+    else TC(200, 108, 0.42f, cGold, "Every walkthrough step is done");
+}
+static void drawPrBottom(void) {
+    if (!svGen) { TC(160, 100, 0.4f, cDim, "Nothing to show yet"); TC(160, 206, 0.34f, cDim, "B: back"); return; }
+    int jb = svGen[svTrOff + 0x1A], nb = 0; for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
+    int sc = svCount(4), ss = svCount(0x44), steps = 0; for (int i = 0; i != W_NSTEPS; i++) steps += wtDone(i);
+    int np = svGen[svPartyOff - 4] > 6 ? 6 : svGen[svPartyOff - 4];
+    prBar(32, "Badges", nb, 8, cGC);
+    prBar(62, "Pokedex caught", sc, 493, cGC);
+    prBar(92, "Pokedex seen", ss, 493, cCyan);
+    prBar(122, "Walkthrough steps", steps, W_NSTEPS, cGold);
+    prBar(152, "Party", np, 6, cText);
+    TC(160, 206, 0.34f, cDim, "B: back");
+}
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -3911,8 +3996,11 @@ static void drawToolsTop(void) {
     headerBar(25);
     if (tlSub == 0) {
         T(8, 1, 0.7f, cText, "COMPANION TOOLS");
-        for (int i = 0; i != TOOLS_N; i++) {
-            float y = 34.0f + i * 40;
+        if (tlCur < tlScr) tlScr = tlCur;
+        if (tlCur >= tlScr + 5) tlScr = tlCur - 4;
+        TR(392, 6, 0.4f, cDim, "%d / %d", tlCur + 1, TOOLS_N);
+        for (int i = tlScr; i != TOOLS_N && i != tlScr + 5; i++) {
+            float y = 34.0f + (i - tlScr) * 40;
             C2D_DrawRectSolid(10, y, Z_ROW, 380, 34, i == tlCur ? cCursor : cPanel);
             TF(18, y + 3, 0.55f, 360, cText, "%s", tlName[i]);
             TF(18, y + 20, 0.36f, 360, cDim, "%s", tlDesc[i]);
@@ -3923,6 +4011,8 @@ static void drawToolsTop(void) {
     if (tlSub == 3) { drawMvTop(); return; }
     if (tlSub == 4) { drawCryTop(); return; }
     if (tlSub == 5) { drawMusTop(); return; }
+    if (tlSub == 6) { drawTmTop(); return; }
+    if (tlSub == 7) { drawPrTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -3934,11 +4024,13 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 7 ? "PROGRESS" : tlSub == 6 ? "TMs AND HMs" : tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
     if (tlSub == 3) { drawMvBottom(); return; }
     if (tlSub == 4) { drawCryBottom(); return; }
     if (tlSub == 5) { drawMusBottom(); return; }
+    if (tlSub == 6) { drawTmBottom(); return; }
+    if (tlSub == 7) { drawPrBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -3959,7 +4051,7 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
@@ -3967,6 +4059,8 @@ static void toolsInput(u32 down, u32 rep) {
     if (tlSub == 3) { mvInput(down, rep); return; }
     if (tlSub == 4) { cryInput(down, rep); return; }
     if (tlSub == 5) { musInput(down, rep); return; }
+    if (tlSub == 6) { tmInput(down, rep); return; }
+    if (tlSub == 7) { if (down & KEY_B) tlSub = 0; return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
@@ -4003,7 +4097,18 @@ static void drawHomeTop(void) {
     TR(392, 5, 0.5f, cText, "v" APP_VERSION);
     TC(200, 40, 0.75f, cGold, "Diamond, Pearl and Platinum");
     TC(200, 66, 0.75f, cGold, "Companion");
-    TC(200, 108, 0.4f, cDim, "Pokedex  -  stats  -  moves  -  where to find every Pokemon");
+    if (svGen) {
+        char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm);
+        int jb = svGen[svTrOff + 0x1A], nb = 0; for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
+        TC(200, 98, 0.55f, cText, "%s", nm);
+        TC(200, 122, 0.4f, cText, "Play time %u:%02u   Badges %d / 8   Pokedex %d caught, %d seen", (unsigned)rd16(svGen + svTrOff + 0x22), svGen[svTrOff + 0x24], nb, svCount(4), svCount(0x44));
+        int nx = wtNext();
+        if (nx >= 0) { TF(20, 152, 0.42f, 360, cGold, "Next: %s", wStep[nx].t); TF(20, 172, 0.36f, 360, cDim, "%s", wStep[nx].d); }
+        else TC(200, 152, 0.42f, cGold, "Every walkthrough step is done");
+    } else {
+        TC(200, 108, 0.4f, cDim, "Pokedex  -  stats  -  moves  -  where to find every Pokemon");
+        TC(200, 130, 0.36f, cDim, "No game save loaded: Save data, or turn on auto-import in Settings.");
+    }
     if (toastT > 0) {
         C2D_DrawRectSolid(40, 190, Z_ROW, 320, 40, cPanel);
         TC(200, 193, 0.42f, cGold, toastA);
@@ -4229,6 +4334,7 @@ int main(void) {
     tbuf = C2D_TextBufNew(8192);
     initColors();
     quitReq = 0; homeOpen = 1;
+    wtLoad();
     cryLoadCfg();
     initColors();
     soundInit();
