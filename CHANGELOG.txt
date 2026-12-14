@@ -1,3 +1,6 @@
+1.1.4
+- Game save info: new RECORDS section (steps, battles, Pokemon caught, eggs hatched, and about 50 other counters) and MAILBOX section (each saved mail with its type, sender and ID). Both are for Platinum saves; the save positions come from the Platinum game program itself, and Records are checked against the save's own checksum before they are shown.
+
 1.1.3
 - Companion tools: new Moves and abilities reference. All 467 moves (type, class, power, accuracy, PP, priority, description) and all 123 abilities. Up/Down by 1, Left/Right by 10, Y jumps to the next starting letter, X switches between moves and abilities.
 

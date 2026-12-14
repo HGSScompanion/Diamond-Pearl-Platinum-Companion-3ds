@@ -2258,8 +2258,8 @@ static int svCount(int off);
 typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
 static GRow gr[IR_MAX];
 static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
-#define GSECS 6
-static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "POKEDEX" };
+#define GSECS 8
+static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "RECORDS", "MAILBOX", "POKEDEX" };
 static const char *const gBadge[8] = { "Coal Badge", "Forest Badge", "Cobble Badge", "Fen Badge", "Relic Badge", "Mine Badge", "Icicle Badge", "Beacon Badge" };
 static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...) {
     if (ngr >= IR_MAX) return;
@@ -2423,11 +2423,113 @@ static void gBuildEvIv(void) {
     gAdd(cGold, 1, 0, "BOXES", NULL);
     for (int b = 0; b != 18; b++) for (int sl = 0; sl != 30; sl++) gEvIvRow(0x100 + b * 30 + sl, NULL);
 }
+/* Game records shown in Game save info (named ones only), from the Platinum decomp: id, label. 0-70 are 32-bit counters, 71-147 are 16-bit. */
+static const struct { unsigned char id; const char *name; } grecTab[] = {
+    { 0, "Steps" },
+    { 1, "Trainer score" },
+    { 4, "Berries planted" },
+    { 7, "Wild battles fought" },
+    { 8, "Trainer battles fought" },
+    { 9, "Caught Pokemon" },
+    { 10, "Caught fish" },
+    { 11, "Eggs hatched" },
+    { 12, "Pokemon evolved" },
+    { 15, "Battle tower challenges" },
+    { 19, "Local link trades" },
+    { 21, "Local link battle wins" },
+    { 22, "Local link battle losses" },
+    { 24, "Wi-Fi trades" },
+    { 26, "Wi-Fi battle wins" },
+    { 27, "Wi-Fi battle losses" },
+    { 29, "Battle tower victories" },
+    { 35, "Money spent" },
+    { 40, "Deposited in daycare" },
+    { 41, "Fainted in battle" },
+    { 45, "Times mail written" },
+    { 47, "Spheres buried" },
+    { 48, "Watched TV" },
+    { 49, "Pokemon nicknamed" },
+    { 54, "Times dressed up Pokemon" },
+    { 56, "Times stuck in deep mud" },
+    { 57, "Times battled at battleground" },
+    { 58, "Times started battle frontier challenge" },
+    { 60, "Battle factory victories" },
+    { 61, "Battle castle victories" },
+    { 62, "Battle hall victories" },
+    { 63, "Battle arcade victories" },
+    { 64, "Battle factory trades" },
+    { 65, "Castle points received" },
+    { 68, "Battle points received" },
+    { 69, "Battle points spent" },
+    { 70, "Star pieces traded" },
+    { 73, "Times entered hall of fame" },
+    { 76, "Used splash" },
+    { 78, "Used selfdestruct" },
+    { 79, "Used explosion" },
+    { 90, "Super contest participations" },
+    { 91, "Link contest participations" },
+    { 92, "Official contest wins" },
+    { 93, "Link contest wins" },
+    { 94, "Ribbons won" },
+    { 95, "Used ineffective move" },
+    { 96, "Fainted enemy mon" },
+    { 97, "Attacked ally" },
+    { 98, "Failed escape" },
+    { 99, "Wild mon fled" },
+    { 100, "Fish got away" },
+    { 114, "Times signed trainer card" },
+    { 115, "Pokemon received from fossil revival" },
+    { 116, "Checked footprints" },
+    { 117, "Honey tree pokemon encountered" },
+};
+#define NGREC ((int)(sizeof grecTab / sizeof grecTab[0]))
+static int grecRead(unsigned char *b) {   /* Platinum game records at 0x61B0 (from the ROM save table): decode and check the stored byte sum */
+    const int off = 0x61B0, sz = 0x1BC;
+    if (!svGen || !svGame || off + sz > 0xCF2C) return 0;
+    memcpy(b, svGen + off, (size_t)sz);
+    unsigned long key = rd16(b + sz - 4) + ((unsigned long)rd16(b + sz - 2) << 16), sum = 0;
+    for (int i = 4; i + 2 <= sz - 4; i += 2) {
+        key = key * 1103515245UL + 24691UL; key &= 0xFFFFFFFFUL;
+        unsigned x = (unsigned)((key >> 16) & 0xFFFF);
+        b[i] ^= (unsigned char)x; b[i + 1] ^= (unsigned char)(x >> 8);
+    }
+    for (int i = 4; i != sz - 4; i++) sum += b[i];
+    return (sum & 0xFFFF) == rd16(b + sz - 4);
+}
+static void gBuildRecords(void) {
+    unsigned char b[0x1BC];
+    if (!svGame) { gAdd(cDim, 0, 0, "Records are read from Platinum saves only.", NULL); return; }
+    if (!grecRead(b)) { gAdd(cDim, 0, 0, "Records could not be read from this save.", NULL); return; }
+    gAdd(cGold, 1, 0, "GAME RECORDS", NULL);
+    for (int i = 0; i != NGREC; i++) {
+        int id = grecTab[i].id;
+        unsigned long v = id < 71 ? rd32(b + 4 * id) : rd16(b + 284 + 2 * (id - 71));
+        char t[24]; gNum(t, sizeof t, v);
+        gAdd(v ? cText : cDim, 0, 0, grecTab[i].name, "%s", t);
+    }
+}
+static void gBuildMail(void) {
+    const int off = 0x4E80;
+    if (!svGame) { gAdd(cDim, 0, 0, "The mailbox is read from Platinum saves only.", NULL); return; }
+    if (off + 20 * 56 > 0xCF2C) return;
+    int n = 0;
+    for (int i = 0; i != 20; i++) if (svGen[off + 56 * i + 7] < 12) n++;
+    gAdd(cGold, 1, 0, "MAILBOX", "%d / 20 messages", n);
+    for (int i = 0, k = 0; i != 20; i++) {
+        const unsigned char *m = svGen + off + 56 * i;
+        if (m[7] >= 12) continue;
+        char nm[24], l[56];
+        g4text(m + 8, 8, nm, sizeof nm);
+        snprintf(l, sizeof l, "%d. %s", ++k, itemNames[137 + m[7]]);
+        gAdd(cText, 0, 0, l, "from %s  (ID %05u)", nm, rd32(m) & 0xFFFF);
+    }
+    if (!n) gAdd(cDim, 0, 0, "No mail saved in the mailbox.", NULL);
+}
 static void gBuild(void) {
     ngr = 0;
     if (!svGen) return;
     if (gDet) gBuildDetail();
-    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; default: gBuildBag(); break; }
+    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; case 5: gBuildRecords(); break; case 6: gBuildMail(); break; default: gBuildBag(); break; }
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
@@ -2464,14 +2566,14 @@ static void drawGameBottom(void) {
         return;
     }
     for (int r = 0; r != GSECS; r++) {
-        float y = (float)(30 + r * 30);
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 27, r == gSec ? cCursor : cPanel);
-        TF(18, y + 4, 0.5f, 284, cText, "%s", gSecName[r]);
+        float y = (float)(28 + r * 23);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 21, r == gSec ? cCursor : cPanel);
+        TF(18, y + 2, 0.45f, 284, cText, "%s", gSecName[r]);
     }
-    TC(160, 216, 0.34f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
+    TC(160, 220, 0.34f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
 }
 static void gSelect(int sec) {
-    if (sec == 5) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
+    if (sec == 7) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
     gSec = sec; gCur = gScr = 0; gBuild();
 }
 static void gameInput(u32 down, u32 rep) {
@@ -2486,7 +2588,7 @@ static void gameInput(u32 down, u32 rep) {
     if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != GSECS; r++) if (t.py >= 30 + r * 30 && t.py < 57 + r * 30) gSelect(r);
+        for (int r = 0; r != GSECS; r++) if (t.py >= 28 + r * 23 && t.py < 49 + r * 23) gSelect(r);
     }
 }
 
