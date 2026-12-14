@@ -1495,7 +1495,7 @@ static void dxBuildMoveList(void) {
 
 static void dxBuildAbilList(void) {
     dxOrdInit();
-    for (int i = 0; i != NABIL; i++) { int a = dxAbOrd[i]; dxAct = 2; dxActId = a; dxAdd(cText, 0, abilityNames[a], NULL); }
+    for (int i = 0; i != NABIL; i++) { int a = dxAbOrd[i]; dxAct = 2; dxActId = a; { const char *fn = fieldNote(3, abilityNames[a]); dxAdd(fn ? cGold : cText, 0, abilityNames[a], fn ? "outside battle" : NULL); } }
     snprintf(dxAuxTitle, sizeof dxAuxTitle, "ABILITY DEX (123)");
 }
 
