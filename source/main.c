@@ -3093,10 +3093,33 @@ static void wtSave(void) {
     for (int i = 0; i != W_NSTEPS; i++) fputc(wtMan[i] ? '1' : '0', f);
     fclose(f);
 }
+/* Story steps that tick themselves from a Platinum save. Flag ids come from the pokeplatinum flag list; flags start at save offset 0xFEC (after the 288 variables of the VarsFlags block at 0xDAC, found in the ROM's save table).
+   Each row: step index, then up to 4 flag ids that must all be set (0 = unused). */
+static const short wFlg[][5] = {
+    { 5, 132, 0, 0, 0 }, { 6, 162, 0, 0, 0 }, { 7, 147, 0, 0, 0 }, { 11, 128, 0, 0, 0 }, { 14, 130, 0, 0, 0 },
+    { 16, 129, 0, 0, 0 }, { 17, 121, 0, 0, 0 }, { 20, 1112, 0, 0, 0 }, { 21, 267, 0, 0, 0 }, { 22, 141, 0, 0, 0 },
+    { 23, 305, 0, 0, 0 }, { 25, 188, 0, 0, 0 }, { 27, 151, 0, 0, 0 }, { 28, 1250, 0, 0, 0 }, { 30, 173, 0, 0, 0 },
+    { 32, 284, 320, 0, 0 }, { 34, 107, 0, 0, 0 }, { 37, 285, 0, 0, 0 }, { 41, 186, 350, 0, 0 }, { 44, 154, 0, 0, 0 },
+    { 46, 1175, 0, 0, 0 }, { 49, 176, 177, 178, 179 }, { 50, 180, 0, 0, 0 }, { 51, 171, 0, 0, 0 }, { 53, 289, 0, 0, 0 },
+};
+#define W_NFLG ((int)(sizeof wFlg / sizeof wFlg[0]))
+#define W_FLAG_OFF 0xFEC
+static int wtFlagOn(int id) { return id > 0 && id < 2912 && (svGen[W_FLAG_OFF + (id >> 3)] >> (id & 7)) & 1; }
+/* 1 = this step has save-based ticking (and the loaded save is Platinum); 0 = manual only */
+static int wtFlagDone(int i) {
+    if (!svGen || !svGame) return 0;
+    if (i == 52) return dxCaught(480) && dxCaught(481) && dxCaught(482);   /* Uxie, Mesprit, Azelf */
+    for (int k = 0; k != W_NFLG; k++) {
+        if (wFlg[k][0] != i) continue;
+        for (int j = 1; j != 5; j++) if (wFlg[k][j] && !wtFlagOn(wFlg[k][j])) return 0;
+        return 1;
+    }
+    return 0;
+}
 static int wtDone(int i) {
     if (wtMan[i]) return 1;
     int b = wStep[i].badge;
-    return b && svGen && ((svGen[svTrOff + 0x1A] >> (b - 1)) & 1);
+    return (b && svGen && ((svGen[svTrOff + 0x1A] >> (b - 1)) & 1)) || wtFlagDone(i);
 }
 static int wtChapDone(int c) { int n = 0; for (int i = 0; i != wChap[c].n; i++) n += wtDone(wChap[c].first + i); return n; }
 static int wtNext(void) { for (int i = 0; i != W_NSTEPS; i++) if (!wtDone(i)) return i; return -1; }
@@ -3161,7 +3184,7 @@ static void drawWalkBottom(void) {
     int g = wChap[wtChap].first + wtCur;
     wtWrap(12, 34, 296, 0.46f, cGold, wStep[g].t);
     wtWrap(12, 76, 296, 0.4f, cText, wStep[g].d);
-    TC(160, 190, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : "A: tick / untick this step");
+    TC(160, 190, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : wtFlagDone(g) ? "Ticked from your Platinum save." : "A: tick / untick this step (Platinum saves tick some steps themselves)");
     TC(160, 206, 0.34f, cDim, "L/R: chapter   B: back");
 }
 static void walkInput(u32 down, u32 rep) {
@@ -3173,7 +3196,7 @@ static void walkInput(u32 down, u32 rep) {
     wtFix();
     if (down & KEY_A) {
         if (wtChap < 0) { wtChap = wtCur; wtCur = 0; wtScr = 0; for (int i = 0; i != wChap[wtChap].n; i++) if (!wtDone(wChap[wtChap].first + i)) { wtCur = i; break; } wtFix(); }
-        else { int g = wChap[wtChap].first + wtCur; if (!wStep[g].badge) { wtMan[g] = !wtMan[g]; wtSave(); } }
+        else { int g = wChap[wtChap].first + wtCur; if (!wStep[g].badge && !wtFlagDone(g)) { wtMan[g] = !wtMan[g]; wtSave(); } }
     }
 }
 
