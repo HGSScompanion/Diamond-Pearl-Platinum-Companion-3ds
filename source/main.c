@@ -2269,7 +2269,7 @@ static void ioDiag(const char *name, long n, const unsigned char *b, size_t got)
 }
 static int svCount(int off);
 #define IR_MAX 760
-typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
+typedef struct { char l[96]; char r[56]; u32 col; short hdr, mon, kind; } GRow;
 static GRow gr[IR_MAX];
 static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
 #define GSECS 9
@@ -2281,7 +2281,7 @@ static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...)
     snprintf(r->l, sizeof r->l, "%s", l);
     r->r[0] = 0;
     if (fmt) { va_list ap; va_start(ap, fmt); vsnprintf(r->r, sizeof r->r, fmt, ap); va_end(ap); }
-    r->col = col; r->hdr = (short)hdr; r->mon = (short)mon;
+    r->col = col; r->hdr = (short)hdr; r->mon = (short)mon; r->kind = 0;
 }
 static void gNum(char *o, size_t n, unsigned long v) {
     char t[24]; snprintf(t, sizeof t, "%lu", v);
@@ -2416,26 +2416,46 @@ static void gBuildDetail(void) {
     gAdd(cText, 0, 0, "ID / Secret ID", "%05d / %05d", m.tid, m.sid);
     gAdd(cText, 0, 0, "Met at level", "%d", m.metLv);
 }
-static void gEvIvRow(int code, int *first) {
-    Mon m; char nm[40], l[56], r[40];
+static u32 gIvCol(int p31) {
+    switch (p31) {
+        case 2: return RGB(176, 206, 232);
+        case 3: return RGB(150, 220, 170);
+        case 4: return RGB(120, 226, 120);
+        case 5: return RGB(238, 204, 104);
+        case 6: return RGB(250, 150, 190);
+        default: return cText;
+    }
+}
+static void gEvIvRow(int code) {
+    Mon m; char nm[40], l[96], pay[56];
     if (!gMon(code, &m) || m.egg || m.species < 1 || m.species > 493) return;
-    int perf = 0, evt = 0;
-    for (int i = 0; i != 6; i++) { perf += m.iv[i] == 31; evt += m.ev[i]; }
-    int ivt = 0; for (int i = 0; i != 6; i++) ivt += m.iv[i];
+    static const int ord[6] = { 0, 1, 2, 4, 5, 3 };
+    int p31 = 0, it = 0, pl = 0;
+    for (int k = 0; k != 6; k++) { int v = m.iv[ord[k]]; it += v; p31 += v == 31; pl += snprintf(pay + pl, sizeof pay - (size_t)pl, "%d ", v); }
+    pl += snprintf(pay + pl, sizeof pay - (size_t)pl, "|");
+    for (int k = 0; k != 6; k++) pl += snprintf(pay + pl, sizeof pay - (size_t)pl, " %d", m.ev[ord[k]]);
     gMonName(&m, nm, sizeof nm);
-    if (code < 0x100) snprintf(l, sizeof l, "%d. %s", code, nm);
-    else snprintf(l, sizeof l, "B%d-%02d  %s", (code - 0x100) / 30 + 1, (code - 0x100) % 30 + 1, nm);
-    snprintf(r, sizeof r, "IV %d (%d/6 perfect)  EV %d%s", ivt, perf, evt, evt >= 510 ? " MAX" : "");
-    (void)first;
-    gAdd(perf >= 6 ? cGold : perf >= 5 ? cGC : perf >= 3 ? cCyan : cText, 0, code, l, "%s", r);
+    if (code < 0x100) snprintf(l, sizeof l, "P%d %s L%d (%d)", code, nm, m.level, it);
+    else snprintf(l, sizeof l, "B%d.%d %s L%d (%d)", (code - 0x100) / 30 + 1, (code - 0x100) % 30 + 1, nm, m.level, it);
+    gAdd(gIvCol(p31), 0, code, l, "%s", pay);
+    gr[ngr - 1].kind = 1;
 }
 static void gBuildEvIv(void) {
+    gAdd(cGold, 1, 0, "EV AND IV CHECKER", NULL);
+    gAdd(cDim, 0, 0, "Name colour shows how many IVs are 31. A gold IV is 31, a cyan EV is 252.", NULL);
+    gAdd(cDim, 0, 0, "MAX at the end of a row: 510 EVs, that Pokemon cannot earn any more.", NULL);
+    gAdd(cDim, 0, 0, "", NULL); gr[ngr - 1].kind = 2;
     int n = svGen[svPartyOff - 4]; if (n > 6) n = 6;
-    gAdd(cGold, 1, 0, "PARTY", "gold 6, green 5, cyan 3+ perfect IVs");
-    for (int i = 0; i != n; i++) gEvIvRow(i + 1, NULL);
-    if (!svBoxOk) { gAdd(cDim, 0, 0, "Boxes were not read from this save.", NULL); return; }
-    gAdd(cGold, 1, 0, "BOXES", NULL);
-    for (int b = 0; b != 18; b++) for (int sl = 0; sl != 30; sl++) gEvIvRow(0x100 + b * 30 + sl, NULL);
+    gAdd(cGold, 1, 0, "PARTY", NULL);
+    for (int i = 0; i != n; i++) gEvIvRow(i + 1);
+    if (svBoxOk) {
+        gAdd(cGold, 1, 0, "PC BOXES", NULL);
+        for (int b = 0; b != 18; b++) for (int sl = 0; sl != 30; sl++) gEvIvRow(0x100 + b * 30 + sl);
+    }
+    gAdd(cDim, 0, 0, "Name colours: 6 perfect IVs, 5, 4, 3, 2 (grey-blue); fewer is plain.", NULL);
+    int tot = 0, perf = 0;
+    for (int i = 0; i != ngr; i++) if (gr[i].kind == 1) { tot++; int c = 0; for (const char *q = gr[i].r; *q && *q != '|'; ) { int v = 0; while (*q == ' ') q++; while (*q >= '0' && *q <= '9') v = v * 10 + *q++ - '0'; c += v == 31; } perf += c >= 5; }
+    gAdd(cGold, 1, 0, "", "%d Pokemon checked, %d with 5+ perfect IVs", tot, perf);
 }
 /* Game records shown in Game save info (named ones only), from the Platinum decomp: id, label. 0-70 are 32-bit counters, 71-147 are 16-bit. */
 static const struct { unsigned char id; const char *name; } grecTab[] = {
@@ -2587,7 +2607,8 @@ static void gBuild(void) {
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
-    if (gCur >= gScr + 10) gScr = gCur - 9;
+    int vis = (gSec == 4 && !gDet) ? 17 : 10;
+    if (gCur >= gScr + vis) gScr = gCur - vis + 1;
     if (gScr < 0) gScr = 0;
 }
 static int gOpen = 0, gMenu = 1, gMenuRow = 0;
@@ -2618,6 +2639,37 @@ static void drawGameTop(void) {
     }
     T(8, 1, 0.7f, cText, "%s", gDet ? "POKEMON" : gSecName[gSec]);
     if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Settings and backup first."); return; }
+    if (gSec == 4 && !gDet) {
+        static const char *const sn[6] = { "HP", "Atk", "Def", "SpA", "SpD", "Spe" };
+        for (int i = 0; i != 17 && gScr + i < ngr; i++) {
+            const GRow *r = &gr[gScr + i];
+            float y = 28.0f + (float)i * 12.4f;
+            if (r->hdr) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 12, cDark);
+            else if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 13, cSel);
+            if (r->kind == 2) {
+                TF(8, y, 0.32f, 160, cDim, "IV (31 is perfect)");
+                TF(268, y, 0.3f, 100, cDim, "EV (252 per stat)");
+                for (int k = 0; k != 6; k++) TR(172.0f + 15.0f * (float)(k + 1) - 2, y + 0.5f, 0.26f, cDim, "%s", sn[k]);
+            } else if (r->kind == 1) {
+                TF(8, y, 0.36f, 162, r->col, "%s", r->l);
+                int iv[6] = { 0 }, ev[6] = { 0 };
+                if (sscanf(r->r, "%d %d %d %d %d %d |%d %d %d %d %d %d", &iv[0], &iv[1], &iv[2], &iv[3], &iv[4], &iv[5], &ev[0], &ev[1], &ev[2], &ev[3], &ev[4], &ev[5]) == 12) {
+                    int et = 0;
+                    for (int k = 0; k != 6; k++) {
+                        et += ev[k];
+                        TR(172.0f + 15.0f * (float)(k + 1) - 2, y, 0.34f, iv[k] == 31 ? cGold : cDim, "%d", iv[k]);
+                        TR(268.0f + 18.0f * (float)(k + 1) - 2, y, 0.34f, ev[k] >= 252 ? cCyan : (ev[k] ? cText : cDim), "%d", ev[k]);
+                    }
+                    if (et >= 510) TR(394, y + 1, 0.28f, cCyan, "MAX");
+                }
+            } else TF(8, y, 0.36f, 380, r->col, "%s", r->r[0] ? r->r : r->l);
+        }
+        if (ngr > 17) {
+            float h = 205.0f * 17.0f / (float)ngr, y0 = 28.0f + 205.0f * (float)gScr / (float)ngr;
+            C2D_DrawRectSolid(397, y0, Z_MARK, 3, h < 6 ? 6 : h, cDim);
+        }
+        return;
+    }
     for (int i = 0; i != 10 && gScr + i < ngr; i++) {
         const GRow *r = &gr[gScr + i];
         float y = 30.0f + i * 20;
