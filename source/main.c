@@ -3850,7 +3850,7 @@ static LightLock musLock;
 static volatile int musRun = 0, musReq = -2, musEnded = 0, musPaused = 0;
 static int musOk = 0, musCat = 0, musSel = 0, musScr = 0, musCur = -1, musAuto = 0;
 static int musList[MUS_MAXL], nMusList = 0;
-static char musMsg[64] = "";
+static char musMsg[160] = "";
 static const char *const musCatName[MUS_NCAT] = { "All", "Songs", "Battle", "Jingles", "Alt", "Effects" };
 static void musMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, musVol * 0.18f);
@@ -3943,7 +3943,7 @@ static void musAdvance(void) {
 }
 static void drawMusTop(void) {
     T(8, 1, 0.7f, cText, "MUSIC");
-    if (!musOk) { TC(200, 100, 0.5f, cDim, "%s", musMsg[0] ? musMsg : "Not available"); return; }
+    if (!musOk) { TF(8, 100, 0.36f, 384, cDim, "%s", musMsg[0] ? musMsg : "Not available"); return; }
     if (musMsg[0]) TC(200, 200, 0.4f, cGold, "%s", musMsg);
     if (musCur < 0) { TC(200, 100, 0.6f, cDim, "Pick a song and press A"); return; }
     TC(200, 90, 0.7f, cGold, "%s", sd_songName(&mPk, musCur));
@@ -4504,74 +4504,95 @@ static void unusedKeep(void) { (void)homeScr; }
 
 
 /* ----- Settings ----- */
-#define SET_ROWS 13
-static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)", "Menu music", "Back up cartridge save to SD" };
-static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
+#define SET_ROWS 14
+static int setScr = 0;
+static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Sync from game cart", "Auto-import on launch", "Read import.sav from SD", "Backup cartridge save", "Export marks to CSV", "Import marks from CSV", "Pokemon cries", "Pictures", "Menu music", "Music volume", "Cry volume", "Button sound volume" };
+static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; setScr = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
-    case 0: snprintf(o, n, "%s", theme ? "Light" : "Dark"); break;
-    case 1: snprintf(o, n, "%s", bigText ? "Large" : "Normal"); break;
-    case 2: snprintf(o, n, "%s", autoSync ? "ON" : "OFF"); break;
-    case 3: snprintf(o, n, "%s", cryOn ? "ON" : "OFF"); break;
-    case 4: snprintf(o, n, "%d / 10", cryVol); break;
-    case 5: snprintf(o, n, "%d / 10", musVol); break;
-    case 6: snprintf(o, n, "%d / 10", sfxVol); break;
-    case 7: snprintf(o, n, "%s", sprPt ? "Platinum" : "Diamond/Pearl"); break;
-    case 11: snprintf(o, n, "%s", menuSong >= 0 ? "ON" : "OFF"); break;
-    default: o[0] = 0;
+    case 0: snprintf(o, n, "< %s >", theme ? "Light" : "Dark"); break;
+    case 1: snprintf(o, n, "< %s >", bigText ? "Large" : "Normal"); break;
+    case 2: snprintf(o, n, "DS cart in slot"); break;
+    case 3: snprintf(o, n, "< %s >", autoSync ? "ON" : "OFF"); break;
+    case 4: snprintf(o, n, "press A"); break;
+    case 5: snprintf(o, n, "press A"); break;
+    case 6: snprintf(o, n, "press A"); break;
+    case 7: snprintf(o, n, "press A"); break;
+    case 8: snprintf(o, n, "< %s >", cryOn ? "ON" : "OFF"); break;
+    case 9: snprintf(o, n, "< %s >", sprPt ? "Platinum" : "Diamond/Pearl"); break;
+    case 10: snprintf(o, n, "< %s >", menuSong >= 0 ? "ON" : "OFF"); break;
+    case 11: snprintf(o, n, "< %d / 10 >", musVol); break;
+    case 12: snprintf(o, n, "< %d / 10 >", cryVol); break;
+    default: snprintf(o, n, "< %d / 10 >", sfxVol); break;
     }
 }
+static int setLimit(int v) { return v < 0 ? 0 : v > 10 ? 10 : v; }
 static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, next, open) */
-    if (r == 0) { theme = !theme; initColors(); crySaveCfg(); }
-    else if (r == 1) { bigText = !bigText; crySaveCfg(); }
-    else if (r == 2) { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
-    else if (r == 3) { cryOn = !cryOn; crySaveCfg(); }
-    else if (r == 4) { cryVol = dir ? cryVol + dir : (cryVol + 1) % 11; if (cryVol < 0) cryVol = 0; if (cryVol > 10) cryVol = 10; crySaveCfg(); cryLast = 0; cryWant = 25; }
-    else if (r == 5) { musVol = dir ? musVol + dir : (musVol + 1) % 11; if (musVol < 0) musVol = 0; if (musVol > 10) musVol = 10; crySaveCfg(); }
-    else if (r == 6) { sfxVol = dir ? sfxVol + dir : (sfxVol + 1) % 11; if (sfxVol < 0) sfxVol = 0; if (sfxVol > 10) sfxVol = 10; crySaveCfg(); if (sndOk) sndGen(); }
-    else if (r == 7) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); }
-    else if (r == 8) { setOpen = 0; saveOpen = 1; }
-    else if (r == 9) marksExport();
-    else if (r == 10) marksImport();
-    else if (r == 12) backupCart();
-    else if (r == 11) { if (menuSong >= 0) { menuSong = -1; crySaveCfg(); statusMsg = "Menu music is off"; } else statusMsg = "Pick a song in Music explorer: SELECT"; }
+    switch (r) {
+    case 0: theme = !theme; initColors(); crySaveCfg(); break;
+    case 1: bigText = !bigText; crySaveCfg(); break;
+    case 2: if (!dir) syncCart(); break;
+    case 3: autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; break;
+    case 4: if (!dir) syncFile(); break;
+    case 5: if (!dir) backupCart(); break;
+    case 6: if (!dir) marksExport(); break;
+    case 7: if (!dir) marksImport(); break;
+    case 8: cryOn = !cryOn; crySaveCfg(); break;
+    case 9: sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); break;
+    case 10: if (menuSong >= 0) { menuSong = -1; crySaveCfg(); statusMsg = "Menu music is off"; } else statusMsg = "Pick a song in Music explorer: SELECT"; break;
+    case 11: musVol = setLimit(dir ? musVol + dir : (musVol + 1) % 11); crySaveCfg(); break;
+    case 12: cryVol = setLimit(dir ? cryVol + dir : (cryVol + 1) % 11); crySaveCfg(); cryLast = 0; cryWant = 25; break;
+    default: sfxVol = setLimit(dir ? sfxVol + dir : (sfxVol + 1) % 11); crySaveCfg(); if (sndOk) sndGen(); break;
+    }
 }
 static void drawSetTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
-    T(8, 1, 0.7f, cText, "SETTINGS");
-    TC(200, 40, 0.6f, cGold, "Diamond, Pearl and Platinum Companion");
-    TC(200, 66, 0.42f, cText, "Version " APP_VERSION);
-    TC(200, 100, 0.38f, cDim, "Up/Down: choose   Left/Right: change   A: toggle");
-    TC(200, 120, 0.38f, cDim, "Pictures picks which game's Pokemon pictures to show.");
-    TC(200, 140, 0.38f, cDim, "The app never writes anything to your save.");
-    if (svGen) { char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm); TC(200, 176, 0.45f, cText, "Save loaded: %s (%s)", nm, svGame ? "Platinum" : "Diamond / Pearl"); }
-    else TC(200, 176, 0.42f, cDim, "No game save loaded yet.");
-    if (statusMsg[0]) TC(200, 210, 0.42f, cGold, "%s", statusMsg);
-    else TC(200, 210, 0.34f, cDim, "B: back   CSV file: 3ds/dppt_companion on the SD card");
+    T(8, 1, 0.7f, cText, "SETTINGS AND BACKUP");
+    TC(200, 32, 0.6f, cGold, "Diamond, Pearl and Platinum Companion");
+    TC(200, 56, 0.38f, cText, "A companion for Pokemon Diamond, Pearl and Platinum:");
+    TC(200, 72, 0.38f, cText, "Pokedex, map data, daily events, music,");
+    TC(200, 88, 0.38f, cText, "walkthrough and save info.");
+    TC(200, 108, 0.36f, cDim, "Read your cartridge or import a save to see your own game.");
+    if (svGen) {
+        char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm);
+        int jb = svGen[svTrOff + 0x1A], nb = 0; for (int i = 0; i != 8; i++) nb += (jb >> i) & 1;
+        int np = svGen[svPartyOff - 4] > 6 ? 6 : svGen[svPartyOff - 4];
+        C2D_DrawRectSolid(40, 134, Z_PANEL, 320, 70, cPanel);
+        TC(200, 138, 0.5f, cText, "%s  (%s)", nm, svGame ? "Platinum" : "Diamond / Pearl");
+        TC(200, 160, 0.4f, cText, "Play time %u:%02u   Party %d", (unsigned)rd16(svGen + svTrOff + 0x22), svGen[svTrOff + 0x24], np);
+        TC(200, 178, 0.4f, cText, "Badges %d / 8   Dex %d seen %d caught", nb, svCount(0x44), svCount(4));
+    } else TC(200, 160, 0.4f, cDim, "No game save loaded yet.");
 }
 static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, "SETTINGS");
-    for (int r = 0; r != SET_ROWS; r++) {
-        float y = 27.0f + r * 16;
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 14, r == setCur ? cCursor : cPanel);
-        TF(18, y - 1, 0.36f, 190, cText, "%s", setLbl[r]);
-        char v[32]; setVal(r, v, sizeof v);
-        TRF(302, y - 1, 0.36f, 110, cGold, "%s", v);
+    TC(160, 3, 0.5f, cText, "MENU   v%s", APP_VERSION);
+    if (setCur < setScr) setScr = setCur;
+    if (setCur >= setScr + 9) setScr = setCur - 8;
+    for (int r = setScr; r < setScr + 9 && r < SET_ROWS; r++) {
+        float y = (float)(27 + (r - setScr) * 16);
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 15, r == setCur ? cCursor : cPanel);
+        T(10, y, 0.42f, cText, "%s", setLbl[r]);
+        char v[40]; setVal(r, v, sizeof v);
+        TRF(310, y, 0.4f, 190, cGold, "%s", v);
     }
+    if (setScr > 0) TR(312, 172, 0.3f, cDim, "more above");
+    if (setScr + 9 < SET_ROWS) TR(312, 176, 0.3f, cDim, "more below");
+    TF(6, 189, 0.36f, 308, cGC, "%s", statusMsg);
+    TF(6, 213, 0.34f, 308, cText, "up/down: pick   A or </>: change / run   B: close");
+    TF(6, 225, 0.34f, 308, cDim, "CSV file: SD card /3ds/dppt_companion/dexmarks.csv");
 }
 static void setInput(u32 down, u32 rep) {
     if (down & KEY_B) { setOpen = 0; homeOpen = 1; return; }
     if (rep & KEY_DOWN) setCur = (setCur + 1) % SET_ROWS;
     if (rep & KEY_UP) setCur = (setCur + SET_ROWS - 1) % SET_ROWS;
     if (down & KEY_A) setChange(setCur, 0);
-    if (down & KEY_RIGHT) setChange(setCur, 1);
-    if (down & KEY_LEFT) setChange(setCur, -1);
+    if (rep & KEY_RIGHT) setChange(setCur, 1);
+    if (rep & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 16 && t.py < 41 + r * 16) { setCur = r; setChange(r, 0); }
+        if (t.py >= 27 && t.py < 27 + 9 * 16) { setCur = setScr + (t.py - 27) / 16; setChange(setCur, 0); }
     }
 }
 int main(void) {
