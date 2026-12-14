@@ -1,3 +1,6 @@
+1.1.0
+- New HOME entry Companion tools, starting with Berries: all 64 berries with hours to grow, hours per stage, size, firmness, soil drying, flavors, smoothness and Natural Gift type and power (from the Platinum item data). Y sorts by item number or by growing time.
+
 1.0.15
 - Game save info: new EV and IV section lists every party and boxed Pokemon with its IV total, number of perfect IVs and EV total (MAX at 510). Name colour shows how many IVs are perfect (gold 6, green 5, cyan 3 or more). A opens the full details.
 

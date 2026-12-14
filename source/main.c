@@ -3075,17 +3075,161 @@ static void walkInput(u32 down, u32 rep) {
     }
 }
 
-#define HOME_ROWS 7
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Game save info", "Save data", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
+/* Berry data from the Platinum item data: id, hours per stage, base yield, size (mm), firmness, drain, flavors (spicy dry sweet bitter sour), smoothness, Natural Gift type+power */
+typedef struct { unsigned short id; unsigned char hrs, yld, drain, fm, sm, fl[5], ngp; unsigned short size; const char *ngt; } Berry;
+static const Berry berryTab[] = {
+    { 149, 3, 1, 15, 1, 25, {10,0,0,0,0}, 60, 20, "Fire" },
+    { 150, 3, 1, 15, 4, 25, {0,10,0,0,0}, 60, 80, "Water" },
+    { 151, 3, 1, 15, 0, 25, {0,0,10,0,0}, 60, 40, "Electric" },
+    { 152, 3, 1, 15, 2, 25, {0,0,0,10,0}, 60, 32, "Grass" },
+    { 153, 3, 1, 15, 4, 25, {0,0,0,0,10}, 60, 50, "Ice" },
+    { 154, 4, 1, 15, 3, 20, {10,0,10,10,10}, 60, 28, "Fighting" },
+    { 155, 4, 1, 15, 4, 20, {10,10,0,10,10}, 60, 35, "Poison" },
+    { 156, 4, 1, 15, 2, 20, {10,10,10,0,10}, 60, 47, "Ground" },
+    { 157, 12, 1, 8, 4, 20, {10,10,10,10,0}, 60, 34, "Flying" },
+    { 158, 8, 1, 7, 3, 20, {0,10,10,10,10}, 60, 95, "Psychic" },
+    { 159, 5, 1, 10, 1, 25, {15,0,0,0,0}, 60, 100, "Bug" },
+    { 160, 5, 1, 10, 2, 25, {0,15,0,0,0}, 60, 115, "Rock" },
+    { 161, 5, 1, 10, 2, 25, {0,0,15,0,0}, 60, 126, "Ghost" },
+    { 162, 5, 1, 10, 4, 25, {0,0,0,15,0}, 60, 64, "Dragon" },
+    { 163, 5, 1, 10, 1, 25, {0,0,0,0,15}, 60, 223, "Dark" },
+    { 164, 2, 2, 35, 3, 20, {10,10,0,0,0}, 60, 120, "Steel" },
+    { 165, 2, 2, 35, 1, 20, {0,10,10,0,0}, 70, 108, "Fire" },
+    { 166, 2, 2, 35, 3, 20, {0,0,10,10,0}, 70, 77, "Water" },
+    { 167, 2, 2, 35, 4, 20, {0,0,0,10,10}, 70, 74, "Electric" },
+    { 168, 2, 2, 35, 2, 20, {10,0,0,0,10}, 70, 80, "Grass" },
+    { 169, 8, 1, 8, 3, 20, {10,0,10,10,0}, 70, 135, "Ice" },
+    { 170, 8, 1, 8, 2, 20, {0,10,0,10,10}, 70, 150, "Fighting" },
+    { 171, 8, 1, 8, 2, 20, {10,0,10,0,10}, 70, 110, "Poison" },
+    { 172, 8, 1, 8, 2, 20, {10,10,0,10,0}, 70, 162, "Ground" },
+    { 173, 8, 1, 8, 1, 20, {0,10,10,0,10}, 70, 149, "Flying" },
+    { 174, 8, 1, 8, 1, 30, {20,10,0,0,0}, 70, 200, "Psychic" },
+    { 175, 6, 2, 10, 2, 30, {0,20,10,0,0}, 70, 75, "Bug" },
+    { 176, 6, 2, 10, 2, 30, {0,0,20,10,0}, 70, 140, "Rock" },
+    { 177, 6, 2, 10, 1, 30, {0,0,0,20,10}, 70, 226, "Ghost" },
+    { 178, 6, 2, 10, 4, 30, {10,0,0,0,20}, 70, 285, "Dragon" },
+    { 179, 15, 3, 8, 1, 35, {30,10,0,0,0}, 70, 133, "Dark" },
+    { 180, 15, 3, 8, 0, 35, {0,30,10,0,0}, 70, 244, "Steel" },
+    { 181, 15, 3, 8, 1, 35, {0,0,30,10,0}, 80, 250, "Fire" },
+    { 182, 15, 3, 8, 2, 35, {0,0,0,30,10}, 80, 280, "Water" },
+    { 183, 15, 3, 8, 0, 35, {10,0,0,0,30}, 80, 300, "Electric" },
+    { 184, 18, 1, 6, 4, 30, {15,0,10,0,0}, 60, 90, "Fire" },
+    { 185, 18, 1, 6, 1, 30, {0,15,0,10,0}, 60, 33, "Water" },
+    { 186, 18, 1, 6, 0, 30, {0,0,15,0,10}, 60, 250, "Electric" },
+    { 187, 18, 1, 6, 1, 30, {10,0,0,15,0}, 60, 156, "Grass" },
+    { 188, 18, 1, 6, 3, 30, {0,10,0,0,15}, 60, 135, "Ice" },
+    { 189, 18, 1, 6, 1, 30, {15,0,0,10,0}, 60, 77, "Fighting" },
+    { 190, 18, 1, 6, 2, 30, {0,15,0,0,10}, 60, 90, "Poison" },
+    { 191, 18, 1, 6, 1, 30, {10,0,15,0,0}, 60, 42, "Ground" },
+    { 192, 18, 1, 6, 3, 30, {0,10,0,15,0}, 60, 278, "Flying" },
+    { 193, 18, 1, 6, 1, 30, {0,0,10,0,15}, 60, 252, "Psychic" },
+    { 194, 18, 1, 6, 0, 35, {20,0,0,0,10}, 60, 42, "Bug" },
+    { 195, 18, 1, 6, 0, 35, {10,20,0,0,0}, 60, 28, "Rock" },
+    { 196, 18, 1, 6, 2, 35, {0,10,20,0,0}, 60, 144, "Ghost" },
+    { 197, 18, 1, 6, 1, 35, {0,0,10,20,0}, 60, 23, "Dragon" },
+    { 198, 18, 1, 6, 4, 35, {0,0,0,10,20}, 60, 39, "Dark" },
+    { 199, 18, 1, 6, 4, 35, {25,10,0,0,0}, 60, 265, "Steel" },
+    { 200, 18, 1, 6, 0, 35, {0,25,10,0,0}, 60, 34, "Normal" },
+    { 201, 24, 1, 4, 3, 40, {30,10,30,0,0}, 80, 111, "Grass" },
+    { 202, 24, 1, 4, 3, 40, {0,30,10,30,0}, 80, 33, "Ice" },
+    { 203, 24, 1, 4, 3, 40, {0,0,30,10,30}, 80, 95, "Fighting" },
+    { 204, 24, 1, 4, 3, 40, {30,0,0,30,10}, 80, 237, "Poison" },
+    { 205, 24, 1, 4, 2, 40, {10,30,0,0,30}, 80, 75, "Ground" },
+    { 206, 24, 1, 4, 1, 50, {30,10,30,10,30}, 80, 97, "Flying" },
+    { 207, 24, 1, 4, 4, 50, {30,10,30,10,30}, 80, 153, "Psychic" },
+    { 208, 24, 1, 7, 2, 60, {40,10,0,0,0}, 80, 155, "Bug" },
+    { 209, 24, 1, 7, 1, 60, {0,40,10,0,0}, 80, 41, "Rock" },
+    { 210, 24, 1, 7, 4, 60, {0,0,40,10,0}, 80, 267, "Ghost" },
+    { 211, 24, 1, 7, 1, 60, {0,0,0,40,10}, 80, 33, "Dragon" },
+    { 212, 24, 1, 7, 0, 60, {10,0,0,0,40}, 80, 52, "Dark" },
+};
+#define NBERRY ((int)(sizeof berryTab / sizeof berryTab[0]))
+static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very hard", "Super hard" };
+
+/* ------------------------------------------------------------------ Companion tools: Berries */
+static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
+#define TOOLS_N 1
+static const char *const tlName[TOOLS_N] = { "Berries" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift" };
+static void brBuild(void) {
+    for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
+    if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
+}
+static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
+static void drawToolsTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    if (tlSub == 0) {
+        T(8, 1, 0.7f, cText, "COMPANION TOOLS");
+        for (int i = 0; i != TOOLS_N; i++) {
+            float y = 34.0f + i * 40;
+            C2D_DrawRectSolid(10, y, Z_ROW, 380, 34, i == tlCur ? cCursor : cPanel);
+            TF(18, y + 3, 0.55f, 360, cText, "%s", tlName[i]);
+            TF(18, y + 20, 0.36f, 360, cDim, "%s", tlDesc[i]);
+        }
+        return;
+    }
+    T(8, 1, 0.7f, cText, "BERRIES");
+    TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
+    for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
+        int k = brScr + i; const Berry *b = &berryTab[brIdx[k]]; float y = 30.0f + i * 25;
+        if (k == brCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        TF(10, y, 0.5f, 200, cText, "%s", itemNames[b->id]);
+        TRF(392, y, 0.45f, 180, cGold, "%d hours   %s", b->hrs * 4, berryFirm[b->fm]);
+    }
+}
+static void drawToolsBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
+    const Berry *b = &berryTab[brIdx[brCur]];
+    TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
+    TF(14, 62, 0.42f, 292, cText, "Grows in %d hours (%d hours per stage, 4 stages)", b->hrs * 4, b->hrs);
+    TF(14, 82, 0.42f, 292, cText, "Size %d.%d cm, %s", b->size / 10, b->size % 10, berryFirm[b->fm]);
+    TF(14, 102, 0.42f, 292, cText, "Soil dries at rate %d (lower = needs less water)", b->drain);
+    TF(14, 122, 0.42f, 292, cText, "Natural Gift: %s type, power %d", b->ngt, b->ngp);
+    static const char *const fn[5] = { "Spicy", "Dry", "Sweet", "Bitter", "Sour" };
+    char fl[96]; fl[0] = 0; int any = 0;
+    for (int i = 0; i != 5; i++) if (b->fl[i]) { size_t l = strlen(fl); snprintf(fl + l, sizeof fl - l, "%s%s %d", any ? ", " : "", fn[i], b->fl[i]); any = 1; }
+    TF(14, 142, 0.42f, 292, cCyan, "Flavors: %s", any ? fl : "none");
+    TF(14, 162, 0.42f, 292, cText, "Smoothness %d (for Poffins)", b->sm);
+    TC(160, 190, 0.34f, cDim, "Plant and water berries daily; a tree gives 2 to 5 berries.");
+    TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   L/R: jump 8   B: back");
+}
+static void toolsInput(u32 down, u32 rep) {
+    if (tlSub == 0) {
+        if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
+        if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
+        if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); }
+        if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
+        return;
+    }
+    if (down & KEY_B) { tlSub = 0; return; }
+    if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
+    if (rep & KEY_DOWN) brCur++;
+    if (rep & KEY_UP) brCur--;
+    if (down & KEY_R) brCur += 8;
+    if (down & KEY_L) brCur -= 8;
+    if (brCur < 0) brCur = 0;
+    if (brCur >= NBERRY) brCur = NBERRY - 1;
+    if (brCur < brScr) brScr = brCur;
+    if (brCur >= brScr + 8) brScr = brCur - 7;
+}
+
+#define HOME_ROWS 8
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Companion tools", "Game save info", "Save data", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Berries and more helpers", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
     else if (r == 1) { mpOpenIt(); if (mpOpen) homeOpen = 0; }
     else if (r == 2) { wtLoad(); wtOpen = 1; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; }
-    else if (r == 3) { homeOpen = 0; gOpenInfo(); }
-    else if (r == 4) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 5) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 3) { toolsOpenIt(); homeOpen = 0; }
+    else if (r == 4) { homeOpen = 0; gOpenInfo(); }
+    else if (r == 5) { saveOpen = 1; homeOpen = 0; }
+    else if (r == 6) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -3265,12 +3409,13 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);
         else if (mpOpen) mapInput(down, rep);
         else if (wtOpen) walkInput(down, rep);
+        else if (tlOpen) toolsInput(down, rep);
         else if (gOpen) gameInput(down, rep);
         else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
@@ -3281,6 +3426,7 @@ int main(void) {
         else if (homeOpen) drawHomeTop();
         else if (mpOpen) drawMapTop();
         else if (wtOpen) drawWalkTop();
+        else if (tlOpen) drawToolsTop();
         else if (gOpen) drawGameTop();
         else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
@@ -3289,6 +3435,7 @@ int main(void) {
         else if (homeOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawHomeBottom(); }
         else if (mpOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawMapBottom(); }
         else if (wtOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawWalkBottom(); }
+        else if (tlOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawToolsBottom(); }
         else if (gOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawGameBottom(); }
         else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
