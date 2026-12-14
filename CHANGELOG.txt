@@ -1,3 +1,7 @@
+Version 1.2.13
+- Map data now opens on a zoomed-out picture of the whole Sinnoh overworld. Pick a place with the D-pad (or touch), L/R steps through them, A opens it, Y shows the list, SELECT in the list brings the world view back, and B from a place returns to the world.
+- Companion tools: "Move Dex and Ability Dex" now opens the same Move Dex and Ability Dex as the Pokedex menu in the HeartGold and SoulSilver app (descriptions, type filter, search, and every Pokemon that learns or has it). X switches between moves and abilities.
+
 Version 1.2.12
 - Companion tools now works like the HeartGold and SoulSilver app: the bottom screen lists the pages in groups (Reference, Your game, Sound), up/down picks a page, L/R jumps between groups, A opens it, and the top screen shows what the page is.
 
