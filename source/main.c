@@ -2770,6 +2770,9 @@ static int mpLoad(void) {
     mpBin = b; mpNM = nm; mpNS = ns; mpTrN = nt; mpShopN = nsh;
     return 1;
 }
+static int mpFilt = 0;      /* in-game map: 0 all, 1 trainers, 2 items, 3 hidden items, 4 doors, 5 people */
+static const char *const mpFiltName[6] = { "All", "Trainers", "Items", "Hidden items", "Doors", "People" };
+static float plOx, plOy, plSc; static int plVx0, plVz0, plVw, plVh, plOk = 0;   /* last plot geometry, for touch */
 static void mpMakeList(void) {
     mpListN = 0;
     for (int i = 0; i != mpNM; i++) if (!mpOutOnly || mpMapP[i][4]) mpList[mpListN++] = i;
@@ -2787,32 +2790,37 @@ static void mpBuildMap(void) {
     int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9);
     const unsigned char *p = m + 11;
     char a[56], b[56];
-    if (nt) mrAdd(cGold, 1, 0, 0, 0, 0, "TRAINERS", "%d  (A: team)", nt);
+    if (nt && (!mpFilt || mpFilt == 1)) mrAdd(cGold, 1, 0, 0, 0, 0, "TRAINERS", "%d  (A: team)", nt);
     for (int i = 0; i != nt; i++, p += 8) {
+        if (mpFilt && mpFilt != 1) continue;
         const unsigned char *t = mpTrP[rd16(p + 4)];
         mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
         char l[120]; snprintf(l, sizeof l, "%s %s", b, a);
         mrAdd(cText, 0, 1, rd16(p + 4), rd16(p), rd16(p + 2), l, "%d Pokemon%s", t[5], t[4] ? " (double)" : "");
     }
-    if (ni) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS AND BERRY TREES", "%d", ni);
+    if (ni && (!mpFilt || mpFilt == 2)) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS AND BERRY TREES", "%d", ni);
     for (int i = 0; i != ni; i++, p += 8) {
+        if (mpFilt && mpFilt != 2) continue;
         unsigned id = rd16(p + 4);
         if (p[7] == 1) mrAdd(cGC, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", "berry tree x%d", p[6]);
         else mrAdd(cText, 0, 2, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
     }
-    if (nh) mrAdd(cGold, 1, 0, 0, 0, 0, "HIDDEN ITEMS", "%d", nh);
+    if (nh && (!mpFilt || mpFilt == 3)) mrAdd(cGold, 1, 0, 0, 0, 0, "HIDDEN ITEMS", "%d", nh);
     for (int i = 0; i != nh; i++, p += 8) {
+        if (mpFilt && mpFilt != 3) continue;
         unsigned id = rd16(p + 4);
         mrAdd(cCyan, 0, 3, 0, rd16(p), rd16(p + 2), id <= 536 ? itemNames[id] : "?", p[6] > 1 ? "x%d" : NULL, p[6]);
     }
-    if (nw) mrAdd(cGold, 1, 0, 0, 0, 0, "DOORS AND EXITS", "%d  (A: go there)", nw);
+    if (nw && (!mpFilt || mpFilt == 4)) mrAdd(cGold, 1, 0, 0, 0, 0, "DOORS AND EXITS", "%d  (A: go there)", nw);
     for (int i = 0; i != nw; i++, p += 8) {
+        if (mpFilt && mpFilt != 4) continue;
         int d = rd16(p + 4);
         mpS(rd16(mpMapP[d]), a, sizeof a);
         mrAdd(cText, 0, 4, d, rd16(p), rd16(p + 2), a, NULL);
     }
-    if (np) mrAdd(cGold, 1, 0, 0, 0, 0, "PEOPLE, SIGNS AND EVENTS", "%d  (A: read)", np);
+    if (np && (!mpFilt || mpFilt == 5)) mrAdd(cGold, 1, 0, 0, 0, 0, "PEOPLE, SIGNS AND EVENTS", "%d  (A: read)", np);
     for (int i = 0; i != np; i++, p += 24) {
+        if (mpFilt && mpFilt != 5) continue;
         char sm[40] = "";
         int fl = p[6];
         if (fl & 1) snprintf(sm, sizeof sm, "gives %s", rd16(p + 14) <= 536 ? itemNames[rd16(p + 14)] : "?");
@@ -2822,7 +2830,7 @@ static void mpBuildMap(void) {
         else if (fl & 16) snprintf(sm, sizeof sm, "battle");
         mrAdd(cText, 0, 5, i, rd16(p), rd16(p + 2), mpS(rd16(p + 4), a, sizeof a), sm[0] ? "%s" : NULL, sm);
     }
-    if (!nmr) mrAdd(cDim, 0, 0, 0, 0, 0, "Nothing recorded here.", NULL);
+    if (!nmr) mrAdd(cDim, 0, 0, 0, 0, 0, mpFilt ? "Nothing of this kind recorded here." : "Nothing recorded here.", NULL);
 }
 static void mrWrap(u32 col, const char *t) {
     size_t n = strlen(t);
@@ -2893,7 +2901,7 @@ static void mpFix(void) {
 }
 static int mpZoom = 1;
 static float mpPanX = 0, mpPanZ = 0;     /* circle pad pan of the in-game map, in tiles from the selected point */
-static void mpEnter(int map) { mpZoom = 1; mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
+static void mpEnter(int map) { mpFilt = 0; mpZoom = 1; mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
 static int wrLoad(void);
 static int mpWorld = 0, mpWorldBack = 0;
 static void mpOpenIt(void) {
@@ -3236,6 +3244,7 @@ static void drawMapTop(void) {
         return;
     }
     T(8, 1, 0.55f, cText, "%s", mpTrDet >= 0 ? "TEAM" : mpS(rd16(mpMapP[mpMap]), a, sizeof a));
+    if (mpFilt && mpTrDet < 0 && mpPer < 0) TC(290, 6, 0.4f, cGold, "Showing: %s", mpFiltName[mpFilt]);
     if (mpBig) { TR(392, 6, 0.4f, cDim, "%s", todName()); mpPlot(200, 128, 388, 188, 226); return; }
     for (int i = 0; i != 10 && mpScr + i < nmr; i++) {
         const MRow *r = &mr[mpScr + i];
@@ -3247,6 +3256,7 @@ static void drawMapTop(void) {
     }
 }
 static void mpPlot(float cx, float cy, float mw, float mh, float ly) {
+    plOk = 0;
     const unsigned char *m = mpMapP[mpMap];
     int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9), n8 = nt + ni + nh + nw;
     const unsigned char *p = m + 11, *pp = m + 11 + 8 * n8;
@@ -3277,11 +3287,13 @@ static void mpPlot(float cx, float cy, float mw, float mh, float ly) {
     if (vz0 + vh > z1 + 1) { vz0 = z1 + 1 - vh; }
     if (vz0 < z0) { vz0 = z0; }
     float ox = cx - vw * sc / 2, oy = cy - vh * sc / 2;
+    plOx = ox; plOy = oy; plSc = sc; plVx0 = vx0; plVz0 = vz0; plVw = vw; plVh = vh; plOk = 1;
     C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, vw * sc + 8, vh * sc + 8, cPanel);
     if (hasImg) mpImgDraw(ox, oy, sc, vx0 - x0, vz0 - z0, vw, vh);
     for (int i = 0; i != n8 + np; i++) {
         const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
         int qx = rd16(q), qz = rd16(q + 2);
+        if (mpFilt && mpFilt != (i < nt ? 1 : i < nt + ni ? 2 : i < nt + ni + nh ? 3 : i < n8 ? 4 : 5)) continue;
         if (qx < vx0 || qx >= vx0 + vw || qz < vz0 || qz >= vz0 + vh) continue;
         u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
         float sz = sc < 4 ? 4.0f : sc;
@@ -3326,11 +3338,11 @@ static void drawMapBottom(void) {
             TF(6, y, 0.4f, 210, r->col, "%s", r->l);
             if (r->r[0]) TRF(314, y, 0.36f, 100, r->hdr ? cGold : cText, "%s", r->r);
         }
-        TC(160, 227, 0.3f, cDim, "Y: back to list  L/R: zoom x%d  SELECT: time (%s)", mpZoom, todName());
+        TC(160, 227, 0.3f, cDim, "X: show %s  Y: back to list  L/R: zoom x%d  SELECT: time (%s)", mpFiltName[mpFilt], mpZoom, todName());
         return;
     }
     mpPlot(160, 130, 296, 200, 214);
-    TC(160, 227, 0.3f, cDim, "Y: big picture  L/R: zoom x%d  SELECT: time (%s)", mpZoom, todName());
+    TC(160, 227, 0.3f, cDim, "X: show %s  Y: big picture  L/R: zoom x%d  SELECT: time (%s)", mpFiltName[mpFilt], mpZoom, todName());
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
@@ -3388,6 +3400,17 @@ static void mapInput(u32 down, u32 rep) {
         return;
     }
     if (down & KEY_SELECT) todCycle();
+    if ((down & KEY_X) && mpTrDet < 0 && mpPer < 0) { mpFilt = (mpFilt + 1) % 6; mpBuildMap(); mpCur = 0; mpScr = 0; mpFix(); }
+    if ((down & KEY_TOUCH) && !mpBig && plOk && mpTrDet < 0 && mpPer < 0) {
+        touchPosition t; hidTouchRead(&t);
+        int tx = plVx0 + (int)(((float)t.px - plOx) / plSc), tz = plVz0 + (int)(((float)t.py - plOy) / plSc), best = -1, bd = 9;
+        for (int i = 0; i != nmr; i++) {
+            if (!mr[i].kind || (!mr[i].x && !mr[i].z)) continue;
+            int dx = mr[i].x - tx, dz = mr[i].z - tz, d = dx * dx + dz * dz;
+            if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) { mpCur = best; mpFix(); }
+    }
     if (down & KEY_Y) mpBig = !mpBig;
     if (down & KEY_R) { mpZoom = mpZoom < 4 ? mpZoom + 1 : 4; }
     if (down & KEY_L) { mpZoom = mpZoom > 1 ? mpZoom - 1 : 1; }

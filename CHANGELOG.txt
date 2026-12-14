@@ -1,3 +1,6 @@
+Version 1.3.13
+- In-game map: X filters the list and the picture (all, trainers, items, hidden items, doors, people), like the HGSS map. Tap a marker on the bottom screen picture to select it.
+
 Version 1.3.12
 - Map data: the Circle Pad now pans the in-game map (zoom in with L/R first) and moves the highlighted place on the Town Map page. It no longer scrolls the lists.
 - Map data, Town Map page: a short summary of the highlighted area, with the wild Pokemon found there for your version, the description and the counts of trainers, items and doors.
