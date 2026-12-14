@@ -184,6 +184,7 @@ cia: all
 	@makerom -f cia -o $(TARGET).cia -target t -elf $(TARGET).elf -rsf app.rsf -icon $(TARGET).smdh -banner $(BUILD)/banner.bnr -exefslogo -ver $(CIA_VER) -DAPP_VERSION_MAJOR=$(VERSION_MAJOR)
 	@sh tools/setver.sh $(TARGET).cia $(CIA_VER)
 	@echo built $(TARGET).cia version $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
+	@mkdir -p $(CURDIR)/../application && cp -f $(TARGET).cia $(CURDIR)/../application/ && echo "copied $(TARGET).cia to ../application"
 
 #---------------------------------------------------------------------------------
 # make release : builds the .3dsx and .cia, then creates (or updates) the GitHub
@@ -196,7 +197,6 @@ ifneq ($(RELEASE_VER),$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO))
 $(error source/version.h: APP_VERSION "$(RELEASE_VER)" does not match APP_VER_MAJOR/MINOR/MICRO $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO))
 endif
 release: cia
-	@mkdir -p $(CURDIR)/../application && cp -f $(TARGET).3dsx $(TARGET).cia $(CURDIR)/../application/ && echo "copied $(TARGET).3dsx and $(TARGET).cia to ../application"
 	@command -v gh >/dev/null 2>&1 || { echo "gh (GitHub CLI) not found - install it and run: gh auth login"; exit 1; }
 	@git diff --quiet HEAD -- || echo "note: uncommitted changes are not pushed or released - commit them first if they belong in v$(RELEASE_VER)"
 	@echo "pushing to GitHub..."
@@ -208,6 +208,7 @@ release: cia
 #---------------------------------------------------------------------------------
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+	@mkdir -p $(CURDIR)/../application && cp -f $(TARGET).3dsx $(CURDIR)/../application/ && echo "copied $(TARGET).3dsx to ../application"
 
 $(BUILD):
 	@mkdir -p $@
