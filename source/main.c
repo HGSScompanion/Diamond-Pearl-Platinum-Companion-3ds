@@ -1381,8 +1381,8 @@ static void dxCurFix(void) {
     if (dxCur >= dxN) dxCur = dxN - 1;
     if (dxCur < 0) dxCur = 0;
     if (dxCur < dxPgScr) dxPgScr = dxCur;
-    if (dxCur >= dxPgScr + 11) dxPgScr = dxCur - 10;
-    int mx = dxN > 11 ? dxN - 11 : 0;
+    if (dxCur >= dxPgScr + (dxAux == 1 ? 10 : 11)) dxPgScr = dxCur - (dxAux == 1 ? 9 : 10);
+    int mx = dxN > (dxAux == 1 ? 10 : 11) ? dxN - (dxAux == 1 ? 10 : 11) : 0;
     if (dxPgScr > mx) dxPgScr = mx;
     if (dxPgScr < 0) dxPgScr = 0;
 }
@@ -1841,7 +1841,7 @@ static void drawDexTop(void) {
     TR(390, 184, 0.4f, cText, "Total %d", tot);
 }
 
-static void dxDrawRows(void) {
+static void dxDrawRows0(void); static void dxDrawRows(void) { if (dxAux != 1) { dxDrawRows0(); return; } C2D_DrawRectSolid(0, 27, Z_ROW, 320, 16, cDark); TF(6, 28, 0.36f, 108, cGold, "MOVE"); TF(120, 28, 0.36f, 40, cGold, "TYPE"); TF(162, 28, 0.36f, 46, cGold, "KIND"); TRF(250, 28, 0.36f, 40, cGold, "POWER"); TRF(286, 28, 0.36f, 30, cGold, "ACC"); TRF(314, 28, 0.36f, 24, cGold, "PP"); for (int i = 0; i != 10; i++) { int k = dxPgScr + i; if (k >= dxN) break; const DxRow *r = &dxr[k]; float y = 44.0f + (float)i * 17; char t[16] = "", c[16] = "", pw[8] = "", ac[8] = "", pp[8] = ""; sscanf(r->r, "%15s %15s %7s %7s %7s", t, c, pw, ac, pp); char *q = strstr(pp, "pp"); if (q) *q = 0; C2D_DrawRectSolid(0, y, Z_ROW, 320, 16, k == dxCur ? cCursor : ((i & 1) ? cRow : cPanel)); TF(6, y + 1, 0.38f, 112, r->col, "%s", r->l); TF(120, y + 1, 0.34f, 40, cDim, "%s", t); TF(162, y + 1, 0.34f, 46, cDim, "%s", c); TRF(250, y + 1, 0.36f, 40, cText, "%s", pw); TRF(286, y + 1, 0.36f, 30, cText, "%s", ac); TRF(314, y + 1, 0.36f, 24, cText, "%s", pp); } } static void dxDrawRows0(void) {
     for (int i = 0; i != 11; i++) {
         int k = dxPgScr + i;
         if (k >= dxN) break;
@@ -4411,11 +4411,16 @@ static void drawToolsTop(void) {
     if (tlSub == 9) { drawCtTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
+    C2D_DrawRectSolid(0, 26, Z_ROW, 400, 17, cDark);
+    TF(10, 27, 0.38f, 150, cGold, "BERRY");
+    TRF(300, 27, 0.38f, 70, cGold, "HOURS");
+    TRF(392, 27, 0.38f, 80, cGold, "FIRMNESS");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
-        int k = brScr + i; const Berry *b = &berryTab[brIdx[k]]; float y = 30.0f + i * 25;
-        if (k == brCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        int k = brScr + i; const Berry *b = &berryTab[brIdx[k]]; float y = 46.0f + i * 23;
+        if (k == brCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 22, cCursor);
         TF(10, y, 0.5f, 200, cText, "%s", itemNames[b->id]);
-        TRF(392, y, 0.45f, 180, cGold, "%d hours   %s", b->hrs * 4, berryFirm[b->fm]);
+        TRF(300, y, 0.45f, 70, cGold, "%d", b->hrs * 4);
+        TRF(392, y, 0.45f, 90, cGold, "%s", berryFirm[b->fm]);
     }
 }
 static void drawToolsBottom(void) {

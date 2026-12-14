@@ -1,3 +1,7 @@
+Version 1.3.3
+- Move Dex has a fixed header (Move, Type, Kind, Power, Acc, PP) with the values lined up under it.
+- Berries has a fixed header (Berry, Hours, Firmness) with the hours and firmness lined up.
+
 Version 1.3.2
 - TMs and HMs now has a fixed header row (TM / HM, Move, Power, Accuracy, PP) with the values lined up under each label.
 
