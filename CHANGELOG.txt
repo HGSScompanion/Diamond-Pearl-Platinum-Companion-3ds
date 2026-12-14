@@ -1,3 +1,6 @@
+Version 1.2.15
+- Fixed two compiler warnings.
+
 Version 1.2.14
 - The HOME menu now matches the HeartGold and SoulSilver app: Pokedex, Map data, Walkthrough, Daily and weekly events, Music explorer, Game save tools, Companion tools, Settings and backup, Exit. Save data and About are now part of Settings and backup.
 - Walkthrough works like the Story page: A opens a step's details, Y ticks it, up/down moves to the next step, L/R changes chapter.

@@ -4678,7 +4678,7 @@ static void drawAboutBottom(void) {
     TC(160, 3, 0.5f, cText, "ABOUT");
     TC(160, 110, 0.4f, cDim, "Press B to go back");
 }
-static void unusedKeep(void) { (void)homeScr; }
+static void unusedKeep(void) { (void)homeScr; (void)mvLoad; (void)tlScr; }
 
 
 /* ----- Settings ----- */
