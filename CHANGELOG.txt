@@ -1,3 +1,6 @@
+Version 1.2.8
+- Fixed compiler warnings (TM/HM labels and the backup file name message).
+
 1.2.7
 - Game save info has a Hall of Fame section: every entry with its date, your Pokemon, and each Pokemon's moves and details (read the cartridge or a save again to load it).
 - New Companion tools: Item finder and Contests and Poffins (best berries for each condition).

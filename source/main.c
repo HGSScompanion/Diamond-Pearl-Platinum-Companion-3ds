@@ -3975,7 +3975,7 @@ static void tmFix(void) {
     if (tmCur < tmScr) tmScr = tmCur;
     if (tmCur >= tmScr + 8) tmScr = tmCur - 7;
 }
-static void tmLabel(int i, char *o, size_t n) { if (i < NTM) snprintf(o, n, "TM%02d", i + 1); else snprintf(o, n, "HM%02d", i - (NTM - 1)); }
+static void tmLabel(int i, char *o, size_t n) { i &= 127; if (i < NTM) snprintf(o, n, "TM%02d", i + 1); else snprintf(o, n, "HM%02d", (i - (NTM - 1)) & 15); }
 static void drawTmTop(void) {
     T(8, 1, 0.6f, cText, "TMs AND HMs");
     TR(392, 6, 0.4f, cDim, "%d / %d", tmCur + 1, NTMS);
@@ -4243,7 +4243,7 @@ static void backupCart(void) {
     int w = f && fwrite(d, 1, 0x80000, f) == 0x80000;
     if (f) fclose(f);
     free(d);
-    if (w) { snprintf(toastB, sizeof toastB, "Saved %s", nm); statusMsg = toastB; ledFlash(); } else statusMsg = "Could not write the backup file";
+    if (w) { snprintf(toastB, sizeof toastB, "Saved %.56s", nm); statusMsg = toastB; ledFlash(); } else statusMsg = "Could not write the backup file";
 }
 static void setOpenIt(void);
 static void homeAct(int r) {
