@@ -3482,25 +3482,28 @@ static void mvInput(u32 down, u32 rep) {
 #define CRY_CFG SAVE_DIR "/cry.cfg"
 typedef struct { u16 sp, rate; u32 off, len; } CryEnt;
 static CryEnt cryEnt[520];
-static int musVol = 6, cryOn = 1, cryVol = 7, cryN = 0, cryWant = 0, cryLast = 0, cryReady = 0, cryAlt = 0, cryNdsp = 0;
+static int sfxVol = 4, musVol = 6, cryOn = 1, cryVol = 7, cryN = 0, cryWant = 0, cryLast = 0, cryReady = 0, cryAlt = 0, cryNdsp = 0;
 static FILE *cryF = NULL;
 static s16 *cryBuf[2] = { NULL, NULL };
 static ndspWaveBuf cryWb[2];
 static u32 cryMax = 0;
 static void cryLoadCfg(void) {
     FILE *f = fopen(CRY_CFG, "rb");
-    cryOn = 1; cryVol = 7; musVol = 6;
+    cryOn = 1; cryVol = 7; musVol = 6; sfxVol = 4;
     if (!f) return;
-    int c = fgetc(f), v = fgetc(f), m = fgetc(f);
+    int c = fgetc(f), v = fgetc(f), m = fgetc(f), sv = fgetc(f), th = fgetc(f), bt = fgetc(f);
     if (c == '0') cryOn = 0;
     if (v >= '0' && v <= '9') cryVol = v - '0'; else if (v == 'A') cryVol = 10;
     if (m >= '0' && m <= '9') musVol = m - '0'; else if (m == 'A') musVol = 10;
+    if (sv >= '0' && sv <= '9') sfxVol = sv - '0'; else if (sv == 'A') sfxVol = 10;
+    if (th == '1') theme = 1;
+    if (bt == '1') bigText = 1;
     fclose(f);
 }
 static void crySaveCfg(void) {
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(CRY_CFG, "wb");
-    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fclose(f); }
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc(theme ? '1' : '0', f); fputc(bigText ? '1' : '0', f); fclose(f); }
 }
 static void cryMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
@@ -3512,6 +3515,53 @@ static int ndspUp(void) {
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     cryNdsp = 1;
     return 1;
+}
+
+/* ---------- button sounds: short synthesized blips on ndsp channel 0 (silent without the DSP firmware dump) ---------- */
+#define SND_RATE 22050
+enum { SND_MOVE, SND_OK, SND_BACK, NUM_SND };
+static const float sndFreq[NUM_SND] = { 1250.0f, 1700.0f, 850.0f };
+static const float sndLen[NUM_SND]  = { 0.022f,  0.040f,  0.040f };
+static int sndOk = 0, sndStart[NUM_SND], sndCount[NUM_SND];
+static s16 *sndData = NULL;
+static ndspWaveBuf sndWave;
+static void sndGen(void) {
+    int total = sndStart[NUM_SND - 1] + sndCount[NUM_SND - 1];
+    float x = (float)sfxVol / 10.0f, amp = 0.5f * x * x;
+    for (int i = 0; i != NUM_SND; i++) {
+        int n = sndCount[i];
+        for (int j = 0; j != n; j++) {
+            float t = (float)j / (float)n, env = (1.0f - t) * (1.0f - t);
+            if (j < 30) env *= (float)j / 30.0f;
+            float v = sinf(6.2831853f * sndFreq[i] * (float)j / SND_RATE) * env * amp;
+            sndData[sndStart[i] + j] = (s16)(v * 32767.0f);
+        }
+    }
+    DSP_FlushDataCache(sndData, (u32)total * sizeof(s16));
+}
+static void soundInit(void) {
+    if (!ndspUp()) return;
+    int total = 0;
+    for (int i = 0; i != NUM_SND; i++) { sndStart[i] = total; sndCount[i] = (int)(SND_RATE * sndLen[i]); total += sndCount[i]; }
+    sndData = (s16 *)linearAlloc((size_t)total * sizeof(s16));
+    if (!sndData) return;
+    sndGen();
+    ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
+    ndspChnSetRate(0, SND_RATE);
+    ndspChnSetFormat(0, NDSP_FORMAT_MONO_PCM16);
+    float mix[12] = { 0 }; mix[0] = mix[1] = 1.0f;
+    ndspChnSetMix(0, mix);
+    memset(&sndWave, 0, sizeof(sndWave));
+    sndOk = 1;
+}
+static void playSound(int which) {
+    if (!sndOk || sfxVol == 0) return;
+    ndspChnWaveBufClear(0);
+    memset(&sndWave, 0, sizeof(sndWave));
+    sndWave.data_vaddr = sndData + sndStart[which];
+    sndWave.nsamples = (u32)sndCount[which];
+    sndWave.looping = false;
+    ndspChnWaveBufAdd(0, &sndWave);
 }
 static int cryInit(void) {
     if (cryReady) return cryReady > 0;
@@ -3585,6 +3635,7 @@ static void cryExit(void) {
         ndspChnWaveBufClear(3);
         for (int b = 0; b != 2; b++) if (cryBuf[b]) { linearFree(cryBuf[b]); cryBuf[b] = NULL; }
     }
+    if (sndData) { ndspChnWaveBufClear(0); linearFree(sndData); sndData = NULL; sndOk = 0; }
     if (cryNdsp) { ndspExit(); cryNdsp = 0; }
     if (cryF) { fclose(cryF); cryF = NULL; }
     cryReady = 0;
@@ -4066,26 +4117,32 @@ static void unusedKeep(void) { (void)homeScr; }
 
 
 /* ----- Settings ----- */
-#define SET_ROWS 6
-static const char *const setLbl[SET_ROWS] = { "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Pictures", "Read a save (cartridge / SD file)" };
+#define SET_ROWS 9
+static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)" };
 static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
-    case 0: snprintf(o, n, "%s", autoSync ? "ON" : "OFF"); break;
-    case 1: snprintf(o, n, "%s", cryOn ? "ON" : "OFF"); break;
-    case 2: snprintf(o, n, "%d / 10", cryVol); break;
-    case 3: snprintf(o, n, "%d / 10", musVol); break;
-    case 4: snprintf(o, n, "%s", sprPt ? "Platinum" : "Diamond/Pearl"); break;
+    case 0: snprintf(o, n, "%s", theme ? "Light" : "Dark"); break;
+    case 1: snprintf(o, n, "%s", bigText ? "Large" : "Normal"); break;
+    case 2: snprintf(o, n, "%s", autoSync ? "ON" : "OFF"); break;
+    case 3: snprintf(o, n, "%s", cryOn ? "ON" : "OFF"); break;
+    case 4: snprintf(o, n, "%d / 10", cryVol); break;
+    case 5: snprintf(o, n, "%d / 10", musVol); break;
+    case 6: snprintf(o, n, "%d / 10", sfxVol); break;
+    case 7: snprintf(o, n, "%s", sprPt ? "Platinum" : "Diamond/Pearl"); break;
     default: o[0] = 0;
     }
 }
 static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, next, open) */
-    if (r == 0) { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
-    else if (r == 1) { cryOn = !cryOn; crySaveCfg(); }
-    else if (r == 2) { cryVol = dir ? cryVol + dir : (cryVol + 1) % 11; if (cryVol < 0) cryVol = 0; if (cryVol > 10) cryVol = 10; crySaveCfg(); cryLast = 0; cryWant = 25; }
-    else if (r == 3) { musVol = dir ? musVol + dir : (musVol + 1) % 11; if (musVol < 0) musVol = 0; if (musVol > 10) musVol = 10; crySaveCfg(); }
-    else if (r == 4) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); }
-    else if (r == 5) { setOpen = 0; saveOpen = 1; }
+    if (r == 0) { theme = !theme; initColors(); crySaveCfg(); }
+    else if (r == 1) { bigText = !bigText; crySaveCfg(); }
+    else if (r == 2) { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
+    else if (r == 3) { cryOn = !cryOn; crySaveCfg(); }
+    else if (r == 4) { cryVol = dir ? cryVol + dir : (cryVol + 1) % 11; if (cryVol < 0) cryVol = 0; if (cryVol > 10) cryVol = 10; crySaveCfg(); cryLast = 0; cryWant = 25; }
+    else if (r == 5) { musVol = dir ? musVol + dir : (musVol + 1) % 11; if (musVol < 0) musVol = 0; if (musVol > 10) musVol = 10; crySaveCfg(); }
+    else if (r == 6) { sfxVol = dir ? sfxVol + dir : (sfxVol + 1) % 11; if (sfxVol < 0) sfxVol = 0; if (sfxVol > 10) sfxVol = 10; crySaveCfg(); if (sndOk) sndGen(); }
+    else if (r == 7) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); }
+    else if (r == 8) { setOpen = 0; saveOpen = 1; }
 }
 static void drawSetTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -4104,14 +4161,14 @@ static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "SETTINGS");
     for (int r = 0; r != SET_ROWS; r++) {
-        float y = 30.0f + r * 30;
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 27, r == setCur ? cCursor : cPanel);
-        TF(18, y + 5, 0.42f, 190, cText, "%s", setLbl[r]);
+        float y = 28.0f + r * 21;
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 19, r == setCur ? cCursor : cPanel);
+        TF(18, y + 2, 0.4f, 190, cText, "%s", setLbl[r]);
         char v[32]; setVal(r, v, sizeof v);
-        TRF(302, y + 5, 0.42f, 110, cGold, "%s", v);
+        TRF(302, y + 2, 0.4f, 110, cGold, "%s", v);
     }
-    if (statusMsg[0]) TF(10, 214, 0.36f, 300, cGold, "%s", statusMsg);
-    else TC(160, 218, 0.32f, cDim, "B: back");
+    if (statusMsg[0]) TF(10, 220, 0.36f, 300, cGold, "%s", statusMsg);
+    else TC(160, 222, 0.32f, cDim, "B: back");
 }
 static void setInput(u32 down, u32 rep) {
     if (down & KEY_B) { setOpen = 0; homeOpen = 1; return; }
@@ -4122,7 +4179,7 @@ static void setInput(u32 down, u32 rep) {
     if (down & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 30 + r * 30 && t.py < 57 + r * 30) { setCur = r; setChange(r, 0); }
+        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 28 + r * 21 && t.py < 47 + r * 21) { setCur = r; setChange(r, 0); }
     }
 }
 int main(void) {
@@ -4137,6 +4194,8 @@ int main(void) {
     initColors();
     quitReq = 0; homeOpen = 1;
     cryLoadCfg();
+    initColors();
+    soundInit();
     autoLoad(); svLoad();
     dxSprMask = sprPt ? 1 : 2; regApply();
     if (autoSync) startupSync();
@@ -4146,6 +4205,9 @@ int main(void) {
         u32 down = hidKeysDown();
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
+        if (down & KEY_B) playSound(SND_BACK);
+        else if (down & (KEY_A | KEY_X | KEY_Y | KEY_L | KEY_R | KEY_SELECT | KEY_TOUCH)) playSound(SND_OK);
+        else if (rep & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) playSound(SND_MOVE);
         if (firstOpen) { firstInput(down); }
         else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; setOpen = 0; homeOpen = 1; }
         if (quitReq) break;

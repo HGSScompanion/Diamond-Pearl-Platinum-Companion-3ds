@@ -1,3 +1,7 @@
+1.2.1
+- Button sounds like the HGSS app (move, select, back), with a Button sound volume setting.
+- Settings now also has Theme (dark/light) and Text size (normal/large).
+
 1.2.0
 - Settings on the main menu: auto-import, Pokemon cries, cry and music volume, which game's pictures to show, and a shortcut to read a save.
 - The version number shows in the top right of the main menu.
