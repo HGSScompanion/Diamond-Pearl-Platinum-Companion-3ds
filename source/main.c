@@ -4223,13 +4223,28 @@ static void drawTmTop(void) {
     T(8, 1, 0.6f, cText, "TMs AND HMs");
     TR(392, 6, 0.4f, cDim, "%d / %d", tmCur + 1, NTMS);
     if (!dxBin) { TC(200, 110, 0.42f, cDim, "pokedex.bin is missing"); return; }
+    C2D_DrawRectSolid(0, 26, Z_ROW, 400, 17, cDark);
+    TF(10, 27, 0.38f, 50, cGold, "TM / HM");
+    TF(84, 27, 0.38f, 120, cGold, "MOVE");
+    TRF(296, 27, 0.38f, 70, cGold, "POWER");
+    TRF(354, 27, 0.38f, 70, cGold, "ACCURACY");
+    TRF(392, 27, 0.38f, 40, cGold, "PP");
     for (int i = 0; i != 8 && tmScr + i < NTMS; i++) {
-        int k = tmScr + i, mv = dxRd16(dxTmList() + 2 * k); float y = 30.0f + i * 25;
+        int k = tmScr + i, mv = dxRd16(dxTmList() + 2 * k); float y = 46.0f + i * 23;
         char lb[8]; tmLabel(k, lb, sizeof lb);
-        if (k == tmCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
-        TF(10, y, 0.5f, 70, cGold, "%s", lb);
-        TF(80, y, 0.5f, 220, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
-        if (mv > 0 && mv < NMOVE + 1) { const u8 *m = dxMoveTab() + 5 * mv; TRF(392, y, 0.4f, 90, cDim, "%s", m[2] ? (snprintf(toastB, 8, "Pow %d", m[2]), toastB) : "status"); }
+        if (k == tmCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 22, cCursor);
+        TF(10, y, 0.5f, 64, cGold, "%s", lb);
+        TF(84, y, 0.5f, 170, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+        if (mv > 0 && mv < NMOVE + 1) {
+            const u8 *m = dxMoveTab() + 5 * mv;
+            char pw[8], ac[8], pp[8];
+            if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-");
+            if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
+            snprintf(pp, sizeof pp, "%d", m[4]);
+            TRF(296, y, 0.45f, 60, cText, "%s", pw);
+            TRF(354, y, 0.45f, 60, cText, "%s", ac);
+            TRF(392, y, 0.45f, 36, cText, "%s", pp);
+        }
     }
 }
 static void drawTmBottom(void) {
