@@ -1,3 +1,6 @@
+1.0.14
+- Walkthrough: added HM08 Rock Climb (ground item on Route 217).
+
 1.0.13
 - Map data: pictures for every map, rendered from the game own map models (terrain and buildings). The plot now shows the map under the markers, so doors, trainers, items and people sit where they are in the game.
 

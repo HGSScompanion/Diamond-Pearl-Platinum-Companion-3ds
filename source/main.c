@@ -2923,6 +2923,7 @@ static const WStep wStep[] = {
 { "Reach Sunyshore City", "A Poke Mart, the market and the Gym are here.", 0 },
 { "Get HM07 Waterfall", "A person in Sunyshore City gives you HM07 Waterfall.", 0 },
 { "Beat Volkner: Beacon Badge", "Electric gym. Ground moves work well. Volkner gives you TM57 Charge Beam.", 8 },
+{ "Pick up HM08 Rock Climb", "HM08 Rock Climb lies on the ground on Route 217, the snowy route between Snowpoint City and Lake Acuity. Victory Road needs it.", 0 },
 /* 9 Elite Four */
 { "Pass Victory Road", "Victory Road needs more than one HM. Check the Item finder in Map data for where the HMs lie.", 0 },
 { "Enter the Pokemon League", "All eight badges are required.", 0 },
@@ -2945,9 +2946,9 @@ static const WChap wChap[] = {
     { "6 Pastoria City", 31, 5 },
     { "7 Canalave City", 36, 6 },
     { "8 Snowpoint City", 42, 1 },
-    { "9 Sunyshore City", 43, 3 },
-    { "10 Elite Four", 46, 4 },
-    { "11 After the story", 50, 6 },
+    { "9 Sunyshore City", 43, 4 },
+    { "10 Elite Four", 47, 4 },
+    { "11 After the story", 51, 6 },
 };
 #define W_NSTEPS ((int)(sizeof wStep / sizeof wStep[0]))
 #define W_NCHAP ((int)(sizeof wChap / sizeof wChap[0]))
