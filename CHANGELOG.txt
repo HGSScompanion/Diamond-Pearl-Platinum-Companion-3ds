@@ -1,3 +1,6 @@
+1.0.15
+- Game save info: new EV and IV section lists every party and boxed Pokemon with its IV total, number of perfect IVs and EV total (MAX at 510). Name colour shows how many IVs are perfect (gold 6, green 5, cyan 3 or more). A opens the full details.
+
 1.0.14
 - Walkthrough: added HM08 Rock Climb (ground item on Route 217).
 

@@ -2258,8 +2258,8 @@ static int svCount(int off);
 typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
 static GRow gr[IR_MAX];
 static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
-#define GSECS 5
-static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "POKEDEX" };
+#define GSECS 6
+static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "POKEDEX" };
 static const char *const gBadge[8] = { "Coal Badge", "Forest Badge", "Cobble Badge", "Fen Badge", "Relic Badge", "Mine Badge", "Icicle Badge", "Beacon Badge" };
 static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...) {
     if (ngr >= IR_MAX) return;
@@ -2402,11 +2402,32 @@ static void gBuildDetail(void) {
     gAdd(cText, 0, 0, "ID / Secret ID", "%05d / %05d", m.tid, m.sid);
     gAdd(cText, 0, 0, "Met at level", "%d", m.metLv);
 }
+static void gEvIvRow(int code, int *first) {
+    Mon m; char nm[40], l[56], r[40];
+    if (!gMon(code, &m) || m.egg || m.species < 1 || m.species > 493) return;
+    int perf = 0, evt = 0;
+    for (int i = 0; i != 6; i++) { perf += m.iv[i] == 31; evt += m.ev[i]; }
+    int ivt = 0; for (int i = 0; i != 6; i++) ivt += m.iv[i];
+    gMonName(&m, nm, sizeof nm);
+    if (code < 0x100) snprintf(l, sizeof l, "%d. %s", code, nm);
+    else snprintf(l, sizeof l, "B%d-%02d  %s", (code - 0x100) / 30 + 1, (code - 0x100) % 30 + 1, nm);
+    snprintf(r, sizeof r, "IV %d (%d/6 perfect)  EV %d%s", ivt, perf, evt, evt >= 510 ? " MAX" : "");
+    (void)first;
+    gAdd(perf >= 6 ? cGold : perf >= 5 ? cGC : perf >= 3 ? cCyan : cText, 0, code, l, "%s", r);
+}
+static void gBuildEvIv(void) {
+    int n = svGen[svPartyOff - 4]; if (n > 6) n = 6;
+    gAdd(cGold, 1, 0, "PARTY", "gold 6, green 5, cyan 3+ perfect IVs");
+    for (int i = 0; i != n; i++) gEvIvRow(i + 1, NULL);
+    if (!svBoxOk) { gAdd(cDim, 0, 0, "Boxes were not read from this save.", NULL); return; }
+    gAdd(cGold, 1, 0, "BOXES", NULL);
+    for (int b = 0; b != 18; b++) for (int sl = 0; sl != 30; sl++) gEvIvRow(0x100 + b * 30 + sl, NULL);
+}
 static void gBuild(void) {
     ngr = 0;
     if (!svGen) return;
     if (gDet) gBuildDetail();
-    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; default: gBuildBag(); break; }
+    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; default: gBuildBag(); break; }
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
@@ -2443,14 +2464,14 @@ static void drawGameBottom(void) {
         return;
     }
     for (int r = 0; r != GSECS; r++) {
-        float y = (float)(30 + r * 36);
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 31, r == gSec ? cCursor : cPanel);
-        TF(18, y + 6, 0.5f, 284, cText, "%s", gSecName[r]);
+        float y = (float)(30 + r * 30);
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 27, r == gSec ? cCursor : cPanel);
+        TF(18, y + 4, 0.5f, 284, cText, "%s", gSecName[r]);
     }
     TC(160, 216, 0.34f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
 }
 static void gSelect(int sec) {
-    if (sec == 4) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
+    if (sec == 5) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
     gSec = sec; gCur = gScr = 0; gBuild();
 }
 static void gameInput(u32 down, u32 rep) {
@@ -2465,7 +2486,7 @@ static void gameInput(u32 down, u32 rep) {
     if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != GSECS; r++) if (t.py >= 30 + r * 36 && t.py < 61 + r * 36) gSelect(r);
+        for (int r = 0; r != GSECS; r++) if (t.py >= 30 + r * 30 && t.py < 57 + r * 30) gSelect(r);
     }
 }
 
