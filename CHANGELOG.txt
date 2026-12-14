@@ -1,3 +1,6 @@
+Version 1.2.12
+- Companion tools now works like the HeartGold and SoulSilver app: the bottom screen lists the pages in groups (Reference, Your game, Sound), up/down picks a page, L/R jumps between groups, A opens it, and the top screen shows what the page is.
+
 Version 1.2.11
 - Settings and backup now looks and works like the HeartGold and SoulSilver app: nine rows with scrolling, values shown as < x >, Sync from game cart, Auto-import, Backup, CSV export and import, volumes, and a save overview on the top screen.
 - Fixed a compiler warning in the Music explorer error message.

@@ -4153,21 +4153,52 @@ static void ctInput(u32 down, u32 rep) {
     if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < 5) { ctCur = c; ctBuild(); } } }
 }
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
+static const signed char tlItems[] = { 100, 0, 2, 5, 8, 7, 101, 1, 6, 102, 3, 4 };
+#define TL_ITEMS ((int)(sizeof tlItems / sizeof tlItems[0]))
+static const char *const tlGroup[3] = { "Reference", "Your game", "Sound" };
+static int tlListScr = 0;
+static int tlItemOf(int tool) { for (int i = 0; i != TL_ITEMS; i++) if (tlItems[i] == tool) return i; return 1; }
+static void tlListDraw(void) {
+    int cur = tlItemOf(tlCur), rows = 10;
+    if (cur < tlListScr) tlListScr = cur;
+    if (cur >= tlListScr + rows) tlListScr = cur - rows + 1;
+    for (int r = 0; r != rows; r++) {
+        int k = tlListScr + r;
+        if (k >= TL_ITEMS) break;
+        float y = 27.0f + (float)r * 18.5f;
+        if (tlItems[k] >= 100) {
+            C2D_DrawRectSolid(0, y, Z_ROW, 320, 17, cDark);
+            TF(8, y + 2, 0.4f, 300, cGold, "%s", tlGroup[tlItems[k] - 100]);
+        } else {
+            C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, k == cur ? cCursor : ((k & 1) ? cRow : cPanel));
+            TF(16, y + 2, 0.4f, 296, k == cur ? cText : cDim, "%s", tlName[tlItems[k]]);
+        }
+    }
+    TF(4, 214, 0.32f, 312, cDim, "up/down: page   A: open   L/R: group   B: back");
+}
+static void tlListMove(int dir) {
+    int k = tlItemOf(tlCur);
+    do { k = (k + dir + TL_ITEMS) % TL_ITEMS; } while (tlItems[k] >= 100);
+    tlCur = tlItems[k];
+}
+static void tlListGroup(int dir) {
+    int k = tlItemOf(tlCur);
+    while (k > 0 && tlItems[k] < 100) k--;
+    k = (k + dir + TL_ITEMS) % TL_ITEMS;
+    while (tlItems[k] < 100) k = (k + dir + TL_ITEMS) % TL_ITEMS;
+    k = (k + 1) % TL_ITEMS;
+    tlCur = tlItems[k];
+}
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
     if (tlSub == 0) {
         T(8, 1, 0.7f, cText, "COMPANION TOOLS");
-        if (tlCur < tlScr) tlScr = tlCur;
-        if (tlCur >= tlScr + 5) tlScr = tlCur - 4;
         TR(392, 6, 0.4f, cDim, "%d / %d", tlCur + 1, TOOLS_N);
-        for (int i = tlScr; i != TOOLS_N && i != tlScr + 5; i++) {
-            float y = 34.0f + (i - tlScr) * 40;
-            C2D_DrawRectSolid(10, y, Z_ROW, 380, 34, i == tlCur ? cCursor : cPanel);
-            TF(18, y + 3, 0.55f, 360, cText, "%s", tlName[i]);
-            TF(18, y + 20, 0.36f, 360, cDim, "%s", tlDesc[i]);
-        }
+        TC(200, 60, 0.7f, cGold, "%s", tlName[tlCur]);
+        TF(20, 104, 0.42f, 360, cText, "%s", tlDesc[tlCur]);
+        TC(200, 190, 0.36f, cDim, "up/down: choose a page   A: open   L/R: next group");
         return;
     }
     if (tlSub == 2) { drawDailyTop(); return; }
@@ -4196,7 +4227,7 @@ static void drawToolsBottom(void) {
     if (tlSub == 6) { drawTmBottom(); return; }
     if (tlSub == 7) { drawPrBottom(); return; }
     if (tlSub == 9) { drawCtBottom(); return; }
-    if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
+    if (!tlSub) { tlListDraw(); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
     TF(14, 62, 0.42f, 292, cText, "Grows in %d hours (%d hours per stage, 4 stages)", b->hrs * 4, b->hrs);
@@ -4214,10 +4245,16 @@ static void drawToolsBottom(void) {
 static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 0) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
-        if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
-        if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
+        if (rep & KEY_DOWN) tlListMove(1);
+        if (rep & KEY_UP) tlListMove(-1);
+        if (down & KEY_R) tlListGroup(1);
+        if (down & KEY_L) tlListGroup(-1);
         if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
-        if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
+        if (down & KEY_TOUCH) {
+            touchPosition t; hidTouchRead(&t);
+            int k = tlListScr + (int)((t.py - 27) / 18.5f);
+            if (t.py >= 27 && k >= 0 && k < TL_ITEMS && tlItems[k] < 100) tlCur = tlItems[k];
+        }
         return;
     }
     if (tlSub == 2) { dailyInput(down, rep); return; }
