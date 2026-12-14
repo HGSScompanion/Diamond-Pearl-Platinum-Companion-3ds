@@ -483,7 +483,7 @@ static u8 *dxBin = NULL;
 
 static size_t dxLen = 0;
 
-static const char *dxErr = "";
+static const char *dxErr = ""; static char ioMsg[160];
 
 static u8 *dxSprTab = NULL;
           /* slot table of dexspr.bin: 20 bytes per slot */
@@ -547,7 +547,7 @@ static int dxLoad(void) {
     if (!f) { dxErr = "pokedex.bin is missing from the app"; return 0; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     u8 *b = (u8 *)malloc((size_t)n);
-    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || memcmp(b, "DPX1", 4) != 0) { fclose(f); free(b); dxErr = "pokedex.bin is damaged"; return 0; }
+    size_t got = b ? fread(b, 1, (size_t)n, f) : 0; if (!b || got != (size_t)n || memcmp(b, "DPX1", 4) != 0) { snprintf(ioMsg, sizeof ioMsg, "pokedex.bin: size %ld, mem %s, read %lu, head %02X%02X%02X%02X, err %d", n, b ? "ok" : "FAIL", (unsigned long)got, b ? b[0] : 0, b ? b[1] : 0, b ? b[2] : 0, b ? b[3] : 0, errno); fclose(f); free(b); dxErr = ioMsg; return 0; }
     fclose(f);
     dxBin = b; dxLen = (size_t)n;
     memset(dxPre, 0, sizeof dxPre);
@@ -1782,7 +1782,7 @@ static void drawDexTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
-    if (!dxBin) { T(8, 1, 0.7f, cText, "POKEDEX"); TC(200, 110, 0.42f, cDim, "%s", dxErr); return; }
+    if (!dxBin) { T(8, 1, 0.7f, cText, "POKEDEX"); TF(8, 110, 0.36f, 384, cDim, "%s", dxErr); return; }
     if (dxAux && dxAux != 5 && dxAux != 6) { drawDexAuxTop(); return; }
     const u8 *r = dxRec(dxSel);
     T(8, 1, 0.7f, cText, "#%03d  %s", dxSel, dexNameOf(dxSel)); cryHi(dxSel);
@@ -2264,6 +2264,9 @@ static int quitReq = 0;
 
 /* ------------------------------------------------------------------ Game save info */
 #include "info_names.h"
+static void ioDiag(const char *name, long n, const unsigned char *b, size_t got) {
+    snprintf(ioMsg, sizeof ioMsg, "%s: size %ld, mem %s, read %lu, head %02X%02X%02X%02X, err %d", name, n, b ? "ok" : "FAIL", (unsigned long)got, b ? b[0] : 0, b ? b[1] : 0, b ? b[2] : 0, b ? b[3] : 0, errno);
+}
 static int svCount(int off);
 #define IR_MAX 760
 typedef struct { char l[56]; char r[40]; u32 col; short hdr, mon; } GRow;
@@ -2661,10 +2664,11 @@ static int mpShopN = 0;
 static int mpLoad(void) {
     if (mpBin) return 1;
     FILE *f = fopen("romfs:/mapdata.bin", "rb");
-    if (!f) return 0;
+    if (!f) { snprintf(ioMsg, sizeof ioMsg, "mapdata.bin: cannot open, err %d", errno); return 0; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     unsigned char *b = (unsigned char *)malloc((size_t)n);
-    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || memcmp(b, "MPD1", 4) != 0) { fclose(f); free(b); return 0; }
+    size_t got = b ? fread(b, 1, (size_t)n, f) : 0;
+    if (!b || got != (size_t)n || memcmp(b, "MPD1", 4) != 0) { ioDiag("mapdata.bin", n, b, got); fclose(f); free(b); return 0; }
     fclose(f);
     int ns = rd16(b + 4), nm = rd16(b + 6), nt = rd16(b + 8), nsh = rd16(b + 10);
     unsigned long sb = rd32(b + 12), tb = rd32(b + 16), shb = rd32(b + 20);
@@ -2802,7 +2806,7 @@ static void mpFix(void) {
 }
 static void mpEnter(int map) { mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
 static void mpOpenIt(void) {
-    if (!mpLoad()) { statusMsg = "mapdata.bin is missing"; return; }
+    if (!mpLoad()) { statusMsg = ioMsg; return; }
     mpOpen = 1; mpMap = -1; mpHistN = 0; mpMakeList(); mpCur = mpScr = 0;
 }
 
@@ -3489,10 +3493,11 @@ static const char *const mvClass[3] = { "Physical", "Special", "Status" };
 static int mvLoad(void) {
     if (mvBin) return 1;
     FILE *f = fopen("romfs:/moves.bin", "rb");
-    if (!f) return 0;
+    if (!f) { snprintf(ioMsg, sizeof ioMsg, "moves.bin: cannot open, err %d", errno); return 0; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     unsigned char *b = (unsigned char *)malloc((size_t)n + 1);
-    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || n < 16 || memcmp(b, "MVD1", 4) != 0) { fclose(f); free(b); return 0; }
+    size_t got = b ? fread(b, 1, (size_t)n, f) : 0;
+    if (!b || got != (size_t)n || n < 16 || memcmp(b, "MVD1", 4) != 0) { ioDiag("moves.bin", n, b, got); fclose(f); free(b); return 0; }
     fclose(f);
     b[n] = 0;
     mvNM = rd16(b + 4); mvNA = rd16(b + 6); mvPool = rd32(b + 8);
@@ -3513,7 +3518,7 @@ static void mvFix(void) {
 }
 static void drawMvTop(void) {
     T(8, 1, 0.6f, cText, "%s", mvTab == 0 ? "MOVES" : "ABILITIES");
-    if (!mvBin) { TC(200, 110, 0.42f, cDim, "moves.bin is missing from this build."); return; }
+    if (!mvBin) { TF(8, 110, 0.36f, 304, cDim, "%s", ioMsg[0] ? ioMsg : "moves.bin is missing from this build."); return; }
     TR(392, 6, 0.4f, cDim, "%d / %d", mvCur, mvCount());
     for (int i = 0; i != 8 && mvScr + i < mvCount(); i++) {
         int id = mvScr + i + 1; float y = 30.0f + i * 25;
@@ -3847,9 +3852,10 @@ static void musOpenScreen(void) {
     if (!f) { snprintf(musMsg, sizeof musMsg, "music.bin is missing from this build"); return; }
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     mBin = (u8 *)malloc((size_t)sz);
-    if (!mBin || fread(mBin, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "Could not read music.bin"); return; }
+    size_t got = mBin ? fread(mBin, 1, (size_t)sz, f) : 0;
+    if (!mBin || got != (size_t)sz) { ioDiag("music.bin", sz, mBin, got); fclose(f); free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "%s", ioMsg); return; }
     fclose(f);
-    if (!sd_open(&mPk, mBin, (size_t)sz)) { free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "music.bin is not valid"); return; }
+    if (!sd_open(&mPk, mBin, (size_t)sz)) { ioDiag("music.bin", sz, mBin, got); free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "%s", ioMsg); return; }
     mPl = (sd_player *)calloc(1, sizeof(sd_player));
     mBuf = (s16 *)linearAlloc((size_t)MUS_NB * MUS_FR * 4);
     if (!mPl || !mBuf) { free(mPl); mPl = NULL; if (mBuf) linearFree(mBuf); mBuf = NULL; free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "Out of memory"); return; }
@@ -4015,7 +4021,7 @@ static void tmInput(u32 down, u32 rep) {
     if (down & KEY_L) tmCur -= 8;
     tmFix();
     if (down & KEY_A) {
-        if (!mpLoad()) { statusMsg = "mapdata.bin is missing"; return; }
+        if (!mpLoad()) { statusMsg = ioMsg; return; }
         tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 1;
         fnBuildPlaces(328 + tmCur);
     }
@@ -4159,7 +4165,7 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = "mapdata.bin is missing"; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
