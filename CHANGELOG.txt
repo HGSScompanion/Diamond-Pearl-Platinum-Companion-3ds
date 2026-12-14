@@ -1,3 +1,8 @@
+1.2.2
+- Map pictures are twice as sharp (8 pixels per tile, 4 for the biggest maps) and drawn smoothly.
+- Map pictures have time-of-day looks (morning, day, evening, night): SELECT cycles Auto / Morning / Day / Evening / Night.
+- Y shows the picture big on the top screen, with the list on the bottom screen.
+
 1.2.1
 - Button sounds like the HGSS app (move, select, back), with a Button sound volume setting.
 - Settings now also has Theme (dark/light) and Text size (normal/large).

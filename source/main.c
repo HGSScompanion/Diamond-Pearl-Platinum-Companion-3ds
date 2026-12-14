@@ -2787,20 +2787,34 @@ static void fnBuildPlaces(int it) {
 }
 
 /* ----- map pictures (romfs:/mapimg.bin "MPI1": rendered from the game's map models) ----- */
+static int mpImgS = 4, mpImgTod = -1, mpBig = 0;
+static void mpPlot(float cx, float cy, float mw, float mh, float ly);
+static const char *todName(void) { static const char *const n[5] = { "auto", "morning", "day", "evening", "night" }; todLoad(); return n[todSet]; }
+static void todCycle(void) {
+    todLoad(); todSet = (todSet + 1) % 5;
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(TOD_FILE, "wb"); if (f) { fputc(todSet, f); fclose(f); }
+}
 static C3D_Tex mpImgTex; static int mpImgOk = 0, mpImgFor = -2, mpImgW = 0, mpImgH = 0, mpImgX0 = 0, mpImgY0 = 0, mpImgTW = 0, mpImgTH = 0;
 static void mpImgFree(void) { if (mpImgOk) C3D_TexDelete(&mpImgTex); mpImgOk = 0; mpImgFor = -2; }
+/* time-of-day look: multipliers (per 256) for red, green, blue */
+static void mpTint(int tod, int *r, int *g, int *b) {
+    static const int T[5][3] = { {256,256,256}, {256,240,214}, {256,256,256}, {256,196,138}, {104,126,196} };
+    *r = T[tod][0]; *g = T[tod][1]; *b = T[tod][2];
+}
 static int mpImgLoad(int map) {
-    if (map == mpImgFor) return mpImgOk;
-    mpImgFree(); mpImgFor = map;
+    int tod = todNow();
+    if (map == mpImgFor && tod == mpImgTod) return mpImgOk;
+    mpImgFree(); mpImgFor = map; mpImgTod = tod;
     FILE *f = fopen("romfs:/mapimg.bin", "rb");
     if (!f) return 0;
     u8 hd[8]; u8 pal[768]; u8 e[16];
     int ok = fread(hd, 1, 8, f) == 8 && !memcmp(hd, "MPI1", 4) && fread(pal, 1, 768, f) == 768;
-    int n = rd16(hd + 4);
+    int n = rd16(hd + 4); mpImgS = rd16(hd + 6); if (mpImgS < 1 || mpImgS > 16) mpImgS = 4;
     if (!ok || map < 0 || map >= n) { fclose(f); return 0; }
     fseek(f, 8 + 768 + 16 * map, SEEK_SET);
     if (fread(e, 1, 16, f) != 16) { fclose(f); return 0; }
-    u32 off = rd32(e), sz = rd32(e + 4); int w = rd16(e + 8), h = rd16(e + 10);
+    u32 off = rd32(e), sz = rd32(e + 4); int w = rd16(e + 8), h = rd16(e + 10), eS = (rd16(e + 14) & 0x8000) ? 4 : mpImgS;
     if (!sz || w < 8 || h < 8 || w > 1024 || h > 1024) { fclose(f); return 0; }
     u8 *z = (u8 *)malloc(sz);
     if (!z) { fclose(f); return 0; }
@@ -2809,7 +2823,11 @@ static int mpImgLoad(int map) {
     int tw = 8, th = 8; while (tw < w) tw <<= 1; while (th < h) th <<= 1;
     if (!ok || !C3D_TexInit(&mpImgTex, tw, th, GPU_RGBA5551)) { free(z); return 0; }
     u16 p5[256];
-    for (int i = 0; i != 256; i++) p5[i] = i ? (u16)(((pal[3 * i] >> 3) << 11) | ((pal[3 * i + 1] >> 3) << 6) | ((pal[3 * i + 2] >> 3) << 1) | 1) : 0;
+    int tr, tg, tb; mpTint(tod, &tr, &tg, &tb);
+    for (int i = 0; i != 256; i++) {
+        int R = pal[3 * i] * tr >> 8, G = pal[3 * i + 1] * tg >> 8, B = pal[3 * i + 2] * tb >> 8;
+        p5[i] = i ? (u16)(((R >> 3) << 11) | ((G >> 3) << 6) | ((B >> 3) << 1) | 1) : 0;
+    }
     u16 *dst = (u16 *)mpImgTex.data;
     memset(dst, 0, (size_t)tw * th * 2);
     int pos = 0; u32 i = 0;
@@ -2826,9 +2844,9 @@ static int mpImgLoad(int map) {
     }
     free(z);
     GSPGPU_FlushDataCache(dst, (size_t)tw * th * 2);
-    C3D_TexSetFilter(&mpImgTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetFilter(&mpImgTex, GPU_LINEAR, GPU_NEAREST);
     C3D_TexSetWrap(&mpImgTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    mpImgW = w; mpImgH = h; mpImgX0 = rd16(e + 12); mpImgY0 = rd16(e + 14); mpImgTW = tw; mpImgTH = th; mpImgOk = 1;
+    mpImgS = eS; mpImgW = w; mpImgH = h; mpImgX0 = rd16(e + 12); mpImgY0 = rd16(e + 14) & 0x7FFF; mpImgTW = tw; mpImgTH = th; mpImgOk = 1;
     return 1;
 }
 static void mpImgDraw(float ox, float oy, float sc) {
@@ -2837,7 +2855,7 @@ static void mpImgDraw(float ox, float oy, float sc) {
     sub.width = (u16)mpImgW; sub.height = (u16)mpImgH;
     sub.left = 0.0f; sub.right = (float)mpImgW / mpImgTW; sub.top = 1.0f; sub.bottom = 1.0f - (float)mpImgH / mpImgTH;
     C2D_Image img = { &mpImgTex, &sub };
-    C2D_DrawImageAt(img, ox, oy, Z_ROW + 0.05f, NULL, sc / 4.0f, sc / 4.0f);
+    C2D_DrawImageAt(img, ox, oy, Z_ROW + 0.05f, NULL, sc / (float)mpImgS, sc / (float)mpImgS);
 }
 static void drawMapTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -2869,6 +2887,7 @@ static void drawMapTop(void) {
         return;
     }
     T(8, 1, 0.55f, cText, "%s", mpTrDet >= 0 ? "TEAM" : mpS(rd16(mpMapP[mpMap]), a, sizeof a));
+    if (mpBig) { TR(392, 6, 0.4f, cDim, "%s", todName()); mpPlot(200, 128, 388, 188, 226); return; }
     for (int i = 0; i != 10 && mpScr + i < nmr; i++) {
         const MRow *r = &mr[mpScr + i];
         float y = 30.0f + i * 20;
@@ -2877,6 +2896,37 @@ static void drawMapTop(void) {
         TF(10, y, 0.45f, 270, r->col, "%s", r->l);
         if (r->r[0]) TRF(392, y, 0.4f, 150, r->hdr ? cGold : cText, "%s", r->r);
     }
+}
+static void mpPlot(float cx, float cy, float mw, float mh, float ly) {
+    const unsigned char *m = mpMapP[mpMap];
+    int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9), n8 = nt + ni + nh + nw;
+    const unsigned char *p = m + 11, *pp = m + 11 + 8 * n8;
+    int x0 = 99999, x1 = -1, z0 = 99999, z1 = -1;
+    for (int i = 0; i != n8 + np; i++) { const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8); int x = rd16(q), z = rd16(q + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    int hasImg = mpImgLoad(mpMap);
+    if (hasImg) { x0 = mpImgX0; z0 = mpImgY0; x1 = x0 + mpImgW / mpImgS - 1; z1 = z0 + mpImgH / mpImgS - 1; }
+    if (x1 < 0) { TC(cx, cy, 0.4f, cDim, "No points on this map"); return; }
+    float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
+    float sc = mw / w; if (mh / h < sc) sc = mh / h; if (sc > 24.0f) sc = 24.0f; if (sc < 1.0f) sc = 1.0f;
+    float ox = cx - w * sc / 2, oy = cy - h * sc / 2;
+    C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
+    if (hasImg) mpImgDraw(ox, oy, sc);
+    for (int i = 0; i != n8 + np; i++) {
+        const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
+        u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
+        float sz = sc < 4 ? 4.0f : sc;
+        C2D_DrawRectSolid(ox + (rd16(q) - x0) * sc + (sc - sz) / 2, oy + (rd16(q + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
+    }
+    if (mpCur < nmr && (mr[mpCur].kind || mpPer >= 0)) {
+        float sz = (sc < 4 ? 4.0f : sc) + 6.0f;
+        float cx = ox + (mr[mpCur].x - x0) * sc + sc / 2, cy = oy + (mr[mpCur].z - z0) * sc + sc / 2;
+        if (mr[mpCur].x || mr[mpCur].z) {
+            C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
+            C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
+            C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
+        }
+    }
+    TC(cx, ly, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door  green person");
 }
 static void drawMapBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
@@ -2898,35 +2948,19 @@ static void drawMapBottom(void) {
         TC(160, 170, 0.34f, cDim, "Platinum map data; trainer teams follow the picture set (R on Save data).");
         return;
     }
-    const unsigned char *m = mpMapP[mpMap];
-    int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9), n8 = nt + ni + nh + nw;
-    const unsigned char *p = m + 11, *pp = m + 11 + 8 * n8;
-    int x0 = 99999, x1 = -1, z0 = 99999, z1 = -1;
-    for (int i = 0; i != n8 + np; i++) { const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8); int x = rd16(q), z = rd16(q + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-    int hasImg = mpImgLoad(mpMap);
-    if (hasImg) { x0 = mpImgX0; z0 = mpImgY0; x1 = x0 + mpImgW / 4 - 1; z1 = z0 + mpImgH / 4 - 1; }
-    if (x1 < 0) { TC(160, 110, 0.4f, cDim, "No points on this map"); return; }
-    float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
-    float sc = 296.0f / w; if (200.0f / h < sc) sc = 200.0f / h; if (sc > 12.0f) sc = 12.0f; if (sc < 1.0f) sc = 1.0f;
-    float ox = 160.0f - w * sc / 2, oy = 130.0f - h * sc / 2;
-    C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
-    if (hasImg) mpImgDraw(ox, oy, sc);
-    for (int i = 0; i != n8 + np; i++) {
-        const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
-        u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
-        float sz = sc < 4 ? 4.0f : sc;
-        C2D_DrawRectSolid(ox + (rd16(q) - x0) * sc + (sc - sz) / 2, oy + (rd16(q + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
-    }
-    if (mpCur < nmr && (mr[mpCur].kind || mpPer >= 0)) {
-        float sz = (sc < 4 ? 4.0f : sc) + 6.0f;
-        float cx = ox + (mr[mpCur].x - x0) * sc + sc / 2, cy = oy + (mr[mpCur].z - z0) * sc + sc / 2;
-        if (mr[mpCur].x || mr[mpCur].z) {
-            C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
-            C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
-            C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
+    if (mpBig) {
+        for (int i = 0; i != 10 && mpScr + i < nmr; i++) {
+            const MRow *r = &mr[mpScr + i]; float y = 28.0f + i * 19;
+            if (mpScr + i == mpCur && r->kind) C2D_DrawRectSolid(2, y - 1, Z_ROW, 316, 19, cCursor);
+            else if (r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 316, 19, cPanel);
+            TF(6, y, 0.4f, 210, r->col, "%s", r->l);
+            if (r->r[0]) TRF(314, y, 0.36f, 100, r->hdr ? cGold : cText, "%s", r->r);
         }
+        TC(160, 227, 0.3f, cDim, "Y: back to list  SELECT: time (%s)", todName());
+        return;
     }
-    TC(160, 214, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door  green person");
+    mpPlot(160, 130, 296, 200, 214);
+    TC(160, 227, 0.3f, cDim, "Y: big picture  SELECT: time (%s)", todName());
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
@@ -2972,6 +3006,8 @@ static void mapInput(u32 down, u32 rep) {
         else { mpMap = -1; mpFix(); }
         return;
     }
+    if (down & KEY_SELECT) todCycle();
+    if (down & KEY_Y) mpBig = !mpBig;
     if (rep & KEY_DOWN) mpCur++;
     if (rep & KEY_UP) mpCur--;
     if (rep & KEY_RIGHT) mpCur += 10;
