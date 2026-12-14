@@ -2703,7 +2703,7 @@ static void drawGameBottom(void) {
         C2D_DrawRectSolid(2, y, Z_ROW, 316, 16, on ? (gMenu ? cCursor : cSel) : cPanel);
         TC(160, y + 1, 0.42f, on ? cText : cDim, "%s", gSecName[gOrd[r]]);
     }
-    static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: pick   A: details", "" };
+    static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: pick   A: details", "" };
     TF(6, 184, 0.36f, 308, cText, "%s", gMenu ? "up/down: pick   A: open" : hint[gSec]);
     TF(6, 197, 0.36f, 308, cDim, gMenu ? "tap or A: open     B or START: back" : "B: back to the sections     START: home");
     TF(6, 210, 0.34f, 308, cDim, "Data is from the last cartridge sync.");
@@ -4379,7 +4379,7 @@ static void drawMusBottom(void) {
         C2D_DrawRectSolid(x, 202, Z_ROW, 77, 18, cPanel);
         TC(x + 38.5f, 204, 0.4f, b == 3 && musAuto ? cGold : cText, "%s", b == 3 ? (musAuto ? "Auto ON" : "Auto off") : bn[b]);
     }
-    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto  SELECT menu song  Left/Right group");
+    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto  SELECT menu song  left/right: group");
 }
 static void musInput(u32 down, u32 rep) {
     if (down & KEY_B) { musCloseScreen(); tlSub = 0; return; }
