@@ -1,3 +1,7 @@
+1.2.5
+- Menu music: in the Music explorer press SELECT on a song to play it on the main menu (SELECT again turns it off). Settings has a Menu music switch.
+- Music volume is set in Settings.
+
 1.2.4
 - Settings can export your Pokedex marks (want to catch / on my team) to dexmarks.csv and import them back.
 

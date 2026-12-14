@@ -3524,9 +3524,10 @@ static FILE *cryF = NULL;
 static s16 *cryBuf[2] = { NULL, NULL };
 static ndspWaveBuf cryWb[2];
 static u32 cryMax = 0;
+static int menuSong = -1;
 static void cryLoadCfg(void) {
     FILE *f = fopen(CRY_CFG, "rb");
-    cryOn = 1; cryVol = 7; musVol = 6; sfxVol = 4;
+    cryOn = 1; cryVol = 7; musVol = 6; sfxVol = 4; menuSong = -1;
     if (!f) return;
     int c = fgetc(f), v = fgetc(f), m = fgetc(f), sv = fgetc(f), th = fgetc(f), bt = fgetc(f);
     if (c == '0') cryOn = 0;
@@ -3535,12 +3536,13 @@ static void cryLoadCfg(void) {
     if (sv >= '0' && sv <= '9') sfxVol = sv - '0'; else if (sv == 'A') sfxVol = 10;
     if (th == '1') theme = 1;
     if (bt == '1') bigText = 1;
+    { int ml = fgetc(f), mh = fgetc(f); menuSong = (ml >= 0 && mh >= 0 && (ml | mh)) ? ((mh << 8) | ml) - 1 : -1; if (menuSong > 1000) menuSong = -1; }
     fclose(f);
 }
 static void crySaveCfg(void) {
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(CRY_CFG, "wb");
-    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc(theme ? '1' : '0', f); fputc(bigText ? '1' : '0', f); fclose(f); }
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc(theme ? '1' : '0', f); fputc(bigText ? '1' : '0', f); fputc((menuSong + 1) & 255, f); fputc(((menuSong + 1) >> 8) & 255, f); fclose(f); }
 }
 static void cryMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
@@ -3832,6 +3834,7 @@ static void musAdvance(void) {
 static void drawMusTop(void) {
     T(8, 1, 0.7f, cText, "MUSIC");
     if (!musOk) { TC(200, 100, 0.5f, cDim, "%s", musMsg[0] ? musMsg : "Not available"); return; }
+    if (musMsg[0]) TC(200, 200, 0.4f, cGold, "%s", musMsg);
     if (musCur < 0) { TC(200, 100, 0.6f, cDim, "Pick a song and press A"); return; }
     TC(200, 90, 0.7f, cGold, "%s", sd_songName(&mPk, musCur));
     int sec = (int)(mPl->samples / SD_RATE);
@@ -3863,7 +3866,7 @@ static void drawMusBottom(void) {
         C2D_DrawRectSolid(x, 202, Z_ROW, 77, 18, cPanel);
         TC(x + 38.5f, 204, 0.4f, b == 3 && musAuto ? cGold : cText, "%s", b == 3 ? (musAuto ? "Auto ON" : "Auto off") : bn[b]);
     }
-    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto-next  SELECT volume  L/R group");
+    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto  SELECT menu song  L/R group");
 }
 static void musInput(u32 down, u32 rep) {
     if (down & KEY_B) { musCloseScreen(); tlSub = 0; return; }
@@ -3874,7 +3877,12 @@ static void musInput(u32 down, u32 rep) {
     if (rep & KEY_LEFT)  { musSel -= 8; if (musSel < 0) musSel = 0; }
     if (down & KEY_R) { musCat = (musCat + 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
     if (down & KEY_L) { musCat = (musCat + MUS_NCAT - 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
-    if (down & KEY_SELECT) { musVol = (musVol + 1) % 11; musMix(); crySaveCfg(); }
+    if (down & KEY_SELECT && nMusList) {
+        int id = musList[musSel];
+        if (menuSong == id) { menuSong = -1; snprintf(musMsg, sizeof musMsg, "Menu music off"); }
+        else { menuSong = id; snprintf(musMsg, sizeof musMsg, "Menu music: %s", sd_songName(&mPk, id)); }
+        crySaveCfg();
+    }
     if (down & KEY_A) {
         if (nMusList) {
             int id = musList[musSel];
@@ -4288,8 +4296,8 @@ static void unusedKeep(void) { (void)homeScr; }
 
 
 /* ----- Settings ----- */
-#define SET_ROWS 11
-static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)" };
+#define SET_ROWS 12
+static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)", "Menu music" };
 static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
@@ -4301,6 +4309,7 @@ static void setVal(int r, char *o, size_t n) {
     case 5: snprintf(o, n, "%d / 10", musVol); break;
     case 6: snprintf(o, n, "%d / 10", sfxVol); break;
     case 7: snprintf(o, n, "%s", sprPt ? "Platinum" : "Diamond/Pearl"); break;
+    case 11: snprintf(o, n, "%s", menuSong >= 0 ? "ON" : "OFF"); break;
     default: o[0] = 0;
     }
 }
@@ -4316,6 +4325,7 @@ static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, ne
     else if (r == 8) { setOpen = 0; saveOpen = 1; }
     else if (r == 9) marksExport();
     else if (r == 10) marksImport();
+    else if (r == 11) { if (menuSong >= 0) { menuSong = -1; crySaveCfg(); statusMsg = "Menu music is off"; } else statusMsg = "Pick a song in Music explorer: SELECT"; }
 }
 static void drawSetTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -4336,11 +4346,11 @@ static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "SETTINGS");
     for (int r = 0; r != SET_ROWS; r++) {
-        float y = 27.0f + r * 19;
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 17, r == setCur ? cCursor : cPanel);
-        TF(18, y + 1, 0.4f, 190, cText, "%s", setLbl[r]);
+        float y = 27.0f + r * 17;
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 15, r == setCur ? cCursor : cPanel);
+        TF(18, y, 0.38f, 190, cText, "%s", setLbl[r]);
         char v[32]; setVal(r, v, sizeof v);
-        TRF(302, y + 1, 0.4f, 110, cGold, "%s", v);
+        TRF(302, y, 0.38f, 110, cGold, "%s", v);
     }
 }
 static void setInput(u32 down, u32 rep) {
@@ -4352,7 +4362,7 @@ static void setInput(u32 down, u32 rep) {
     if (down & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 19 && t.py < 44 + r * 19) { setCur = r; setChange(r, 0); }
+        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 17 && t.py < 42 + r * 17) { setCur = r; setChange(r, 0); }
     }
 }
 int main(void) {
@@ -4420,7 +4430,12 @@ int main(void) {
         C3D_FrameEnd(0);
         cryFrame();
         musFrame();
-        if (musOk && !(tlOpen && tlSub == 5)) musCloseScreen();
+        { static int menuTry = 0;
+          int onHome = homeOpen && menuSong >= 0 && musVol > 0;
+          if (!homeOpen) menuTry = 0;
+          if (musOk && !(tlOpen && tlSub == 5) && !onHome) musCloseScreen();
+          else if (onHome && !musOk && !menuTry) { menuTry = 1; musOpenScreen(); if (musOk && menuSong < mPk.nSong) musPlay(menuSong); else if (musOk) musCloseScreen(); }
+          else if (onHome && musOk && musEnded && !mPl->playing && mPl->cPos >= mPl->cN) musPlay(menuSong); }
     }
     musCloseScreen();
     cryExit();
