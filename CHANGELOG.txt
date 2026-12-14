@@ -1,3 +1,8 @@
+Version 1.2.10
+- Game save info now works like the HeartGold and SoulSilver app: the lower screen is a section menu (Up/Down pick, A opens, B goes back, L/R switching removed) and the top screen suggests your next walkthrough step. Inside a section Up/Down scroll, Left/Right page, B returns to the section menu, START goes home. B from the save Pokedex returns to the menu. Rows are shaded and there is a scroll bar.
+- Main menu matches HeartGold and SoulSilver: six larger rows with a scroll bar, plus new Daily and weekly events and Music explorer entries. Settings is now Settings and backup.
+- Daily and weekly events: A opens an event's details, Y ticks or unticks it.
+
 Version 1.2.9
 - Data file errors (Pokedex, Moves, Map data, Music) now say exactly what went wrong while reading the file.
 

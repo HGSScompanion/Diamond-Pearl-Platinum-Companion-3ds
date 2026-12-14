@@ -1989,7 +1989,7 @@ static void dxRowsMove(u32 rep) {
     dxCurFix();
 }
 
-static void dxLeave(void) { dxOpen = 0; dxSave = 0; homeOpen = 1; }
+static int gOpen; static void dxLeave(void) { dxOpen = 0; if (dxSave) { dxSave = 0; gOpen = 1; } else homeOpen = 1; }
 
 static void dexInput(u32 down, u32 rep) {
     if (!dxBin) { if (down & KEY_B) dxLeave(); return; }
@@ -2590,21 +2590,43 @@ static void gBuild(void) {
     if (gCur >= gScr + 10) gScr = gCur - 9;
     if (gScr < 0) gScr = 0;
 }
-static int gOpen = 0;
-static void gOpenInfo(void) { gOpen = 1; gDet = 0; gCur = gScr = 0; gBagOff = -1; gBuild(); }
+static int gOpen = 0, gMenu = 1, gMenuRow = 0;
+static void wtNextText(char *a, size_t na, char *b, size_t nb);
+static void gOpenInfo(void) { gOpen = 1; gDet = 0; gMenu = 1; gMenuRow = gSec; gCur = gScr = 0; gBagOff = -1; gBuild(); }
 static void drawGameTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
+    if (gMenu && !gDet) {
+        T(8, 1, 0.7f, cText, "GAME SAVE INFO");
+        if (svGen) {
+            char a[64], b[96];
+            wtNextText(a, sizeof a, b, sizeof b);
+            T(12, 40, 0.45f, cGold, "SUGGESTED NEXT STEP");
+            TF(12, 64, 0.45f, 376, cText, "%s", a);
+            TF(12, 84, 0.4f, 376, cDim, "%s", b);
+            T(12, 130, 0.4f, cDim, "Pick a section on the lower screen.");
+            T(12, 148, 0.4f, cDim, "Data is from the last cartridge sync.");
+        } else {
+            T(12, 50, 0.5f, cText, "No save data yet.");
+            T(12, 72, 0.42f, cDim, "Put a cartridge in the slot, or use Save data,");
+            T(12, 86, 0.42f, cDim, "and turn on auto-import in Settings.");
+        }
+        return;
+    }
     T(8, 1, 0.7f, cText, "%s", gDet ? "POKEMON" : gSecName[gSec]);
     if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Save data first."); return; }
     for (int i = 0; i != 10 && gScr + i < ngr; i++) {
         const GRow *r = &gr[gScr + i];
         float y = 30.0f + i * 20;
-        if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
-        else if (r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cPanel);
+        if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 20, cCursor);
+        else C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 20, r->hdr ? cDark : (((gScr + i) & 1) ? cRow : cPanel));
         TF(10, y, 0.45f, 250, r->col, "%s", r->l);
         if (r->r[0]) TRF(392, y, 0.42f, 190, r->hdr ? cGold : cText, "%s", r->r);
+    }
+    if (ngr > 10) {
+        float h = 200.0f * 10.0f / (float)ngr, y0 = 29.0f + 200.0f * (float)gScr / (float)ngr;
+        C2D_DrawRectSolid(397, y0, Z_MARK, 3, h, cDim);
     }
 }
 static void drawGameBottom(void) {
@@ -2622,30 +2644,41 @@ static void drawGameBottom(void) {
         return;
     }
     for (int r = 0; r != GSECS; r++) {
-        float y = (float)(27 + r * 20);
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 18, r == gSec ? cCursor : cPanel);
-        TF(18, y + 1, 0.42f, 284, cText, "%s", gSecName[r]);
+        float y = (float)(27 + r * 17);
+        int on = gMenu ? r == gMenuRow : r == gSec;
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 16, on ? (gMenu ? cCursor : cSel) : cPanel);
+        TC(160, y + 1, 0.42f, on ? cText : cDim, "%s", gSecName[r]);
     }
-    TC(160, 224, 0.3f, cDim, "L/R: section   Up/Down: scroll   A: details   B: back");
+    static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: pick   A: details", "" };
+    TF(6, 184, 0.36f, 308, cText, "%s", gMenu ? "up/down: pick   A: open" : hint[gSec]);
+    TF(6, 197, 0.36f, 308, cDim, gMenu ? "tap or A: open     B or START: back" : "B: back to the sections     START: home");
+    TF(6, 210, 0.34f, 308, cDim, "Data is from the last cartridge sync.");
 }
-static void gSelect(int sec) {
+static void gOpenSec(int sec) {
     if (sec == 8) { gOpen = 0; dxOpen = 1; dxOpenSave(); return; }
-    gSec = sec; gCur = gScr = 0; gBuild();
+    gSec = sec; gMenu = 0; gCur = gScr = 0; gBuild();
 }
 static void gameInput(u32 down, u32 rep) {
     if (gDet) { if (down & KEY_B) { gDet = 0; gBuild(); } return; }
-    if (down & KEY_B) { gOpen = 0; homeOpen = 1; return; }
-    if (down & KEY_R) gSelect((gSec + 1) % GSECS);
-    if (down & KEY_L) gSelect((gSec + GSECS - 1) % GSECS);
+    if (gMenu) {
+        int go = 0;
+        if (rep & KEY_DOWN) gMenuRow = (gMenuRow + 1) % GSECS;
+        if (rep & KEY_UP) gMenuRow = (gMenuRow + GSECS - 1) % GSECS;
+        if (down & KEY_A) go = 1;
+        if (down & KEY_TOUCH) {
+            touchPosition t; hidTouchRead(&t);
+            if (t.py >= 27 && t.py < 27 + GSECS * 17) { gMenuRow = (t.py - 27) / 17; go = 1; }
+        }
+        if (go && (gMenuRow != 8 || svGen)) { gOpenSec(gMenuRow); return; }
+        if (down & KEY_B) { gOpen = 0; homeOpen = 1; }
+        return;
+    }
+    if (down & KEY_B) { gMenu = 1; gMenuRow = gSec; return; }
     if (rep & KEY_DOWN) { gCur = gCur + 1 < ngr ? gCur + 1 : gCur; gBuild(); }
     if (rep & KEY_UP) { gCur = gCur > 0 ? gCur - 1 : 0; gBuild(); }
     if (rep & KEY_RIGHT) { gCur = gCur + 10 < ngr ? gCur + 10 : ngr - 1; gBuild(); }
     if (rep & KEY_LEFT) { gCur = gCur >= 10 ? gCur - 10 : 0; gBuild(); }
     if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
-    if (down & KEY_TOUCH) {
-        touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != GSECS; r++) if (t.py >= 27 + r * 20 && t.py < 45 + r * 20) gSelect(r);
-    }
 }
 
 
@@ -3217,6 +3250,7 @@ static int wtDone(int i) {
 }
 static int wtChapDone(int c) { int n = 0; for (int i = 0; i != wChap[c].n; i++) n += wtDone(wChap[c].first + i); return n; }
 static int wtNext(void) { for (int i = 0; i != W_NSTEPS; i++) if (!wtDone(i)) return i; return -1; }
+static void wtNextText(char *a, size_t na, char *b, size_t nb) { int n = wtNext(); if (n < 0) { snprintf(a, na, "Every walkthrough step is done"); b[0] = 0; } else { snprintf(a, na, "%s", wStep[n].t); snprintf(b, nb, "%s", wStep[n].d); } }
 static int wtCount(void) { return wtChap < 0 ? W_NCHAP : wChap[wtChap].n; }
 static void wtFix(void) {
     int n = wtCount();
@@ -3433,7 +3467,9 @@ static void dyBuild(void) {
     if (dyCur >= dyScr + 8) dyScr = dyCur - 7;
     if (dyScr < 0) dyScr = 0;
 }
+static int dyDet = 0;
 static void dyLoad(void) {
+    dyDet = 0;
     memset(dyTick, 0, sizeof dyTick);
     dyNow();
     FILE *f = fopen(DY_FILE, "rb");
@@ -3451,6 +3487,15 @@ static void dyLoad(void) {
     dyTab = 0; dyCur = dyScr = 0; dyBuild();
 }
 static void drawDailyTop(void) {
+    if (dyDet && dyN) {
+        const DyEv *e = &dyEv[dyList[dyCur]];
+        T(8, 1, 0.6f, cText, "%s", dyTab == 0 ? "TODAY" : "THIS WEEK");
+        TF(12, 36, 0.55f, 376, cGold, "%s", e->name);
+        TF(12, 64, 0.42f, 376, cCyan, "%s", e->where);
+        wtWrap(12, 94, 376, 0.45f, cText, e->desc);
+        TF(12, 190, 0.45f, 376, dyTick[dyList[dyCur]] ? cGC : cDim, "%s", dyTick[dyList[dyCur]] ? "[x] Done" : "[ ] Not done yet");
+        return;
+    }
     T(8, 1, 0.6f, cText, "%s", dyTab == 0 ? "TODAY" : "THIS WEEK");
     TR(392, 6, 0.4f, cDim, "%s", dyDay[dyWday]);
     for (int i = 0; i != 8 && dyScr + i < dyN; i++) {
@@ -3473,16 +3518,22 @@ static void drawDailyBottom(void) {
         wtWrap(12, 80, 296, 0.4f, cText, e->desc);
     }
     TC(160, 176, 0.34f, cDim, dyTab == 0 ? "Ticks clear every day" : "Ticks clear every week");
-    TC(160, 190, 0.34f, cDim, "A: tick / untick   L/R: Today / This week");
+    TC(160, 190, 0.34f, cDim, dyDet ? "Y: tick or untick" : "A: details   Y: tick   L/R: Today / This week");
     TC(160, 206, 0.34f, cDim, "B: back");
 }
 static void dailyInput(u32 down, u32 rep) {
+    if (dyDet) {
+        if (down & KEY_B) dyDet = 0;
+        if ((down & KEY_Y) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
+        return;
+    }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & (KEY_L | KEY_R)) { dyTab = !dyTab; dyCur = dyScr = 0; }
     if (rep & KEY_DOWN) dyCur++;
     if (rep & KEY_UP) dyCur--;
     dyBuild();
-    if ((down & KEY_A) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
+    if ((down & KEY_Y) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
+    if ((down & KEY_A) && dyN) dyDet = 1;
 }
 /* ---- Moves and abilities reference (romfs:/moves.bin, built from the Platinum move and ability data) ---- */
 static unsigned char *mvBin = NULL;
@@ -4160,7 +4211,7 @@ static void drawToolsBottom(void) {
     TC(160, 190, 0.34f, cDim, "Plant and water berries daily; a tree gives 2 to 5 berries.");
     TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   L/R: jump 8   B: back");
 }
-static void toolsInput(u32 down, u32 rep) {
+static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 0) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
@@ -4188,9 +4239,17 @@ static void toolsInput(u32 down, u32 rep) {
     if (brCur >= brScr + 8) brScr = brCur - 7;
 }
 
-#define HOME_ROWS 9
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Companion tools", "Game save info", "Save data", "Settings", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Berries and more helpers", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "Auto-import, sounds, volumes, pictures", "What this app is and where its data comes from", "Close the app" };
+static int tlHome = 0;
+static void toolsInput(u32 down, u32 rep) {
+    toolsInput0(down, rep);
+    if (tlHome && tlOpen && tlSub == 0) { tlHome = 0; tlOpen = 0; homeOpen = 1; }
+}
+#define HOME_ROWS 11
+#define HOME_Y0 26
+#define HOME_PITCH 34
+#define HOME_VIS 6
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Daily and weekly events", "Music explorer", "Game save info", "Companion tools", "Save data", "Settings and backup", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "every Pokemon: stats, moves, evolutions, where to find them", "trainers, items, hidden items and doors per map", "step by step through Sinnoh, with progress tracking", "what is on today and this week (tick them off)", "the game's own songs, jingles and sound effects", "trainer, party, boxes, bag, Hall of Fame, your Pokedex", "berries, moves, TMs, contests, item finder", "read your cartridge or a save file", "sound, import, export and backup", "what this app is and where its data comes from", "close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0, setOpen = 0, setCur = 0;
 #define MARK_CSV SAVE_DIR "/dexmarks.csv"
 static void marksExport(void) {
@@ -4253,15 +4312,19 @@ static void backupCart(void) {
 }
 static void setOpenIt(void);
 static void homeAct(int r) {
-    if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
-    else if (r == 1) { mpOpenIt(); if (mpOpen) homeOpen = 0; }
-    else if (r == 2) { wtLoad(); wtOpen = 1; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; }
-    else if (r == 3) { toolsOpenIt(); homeOpen = 0; }
-    else if (r == 4) { homeOpen = 0; gOpenInfo(); }
-    else if (r == 5) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 6) { setOpenIt(); homeOpen = 0; }
-    else if (r == 7) { aboutOpen = 1; homeOpen = 0; }
-    else quitReq = 1;
+    switch (r) {
+    case 0: dxOpen = 1; homeOpen = 0; dxOpenScreen(); break;
+    case 1: mpOpenIt(); if (mpOpen) homeOpen = 0; break;
+    case 2: wtLoad(); wtOpen = 1; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; break;
+    case 3: toolsOpenIt(); tlHome = 1; tlSub = 2; dyLoad(); homeOpen = 0; break;
+    case 4: toolsOpenIt(); tlHome = 1; tlSub = 5; cryLoadCfg(); musOpenScreen(); homeOpen = 0; break;
+    case 5: homeOpen = 0; gOpenInfo(); break;
+    case 6: toolsOpenIt(); tlHome = 0; homeOpen = 0; break;
+    case 7: saveOpen = 1; homeOpen = 0; break;
+    case 8: setOpenIt(); homeOpen = 0; break;
+    case 9: aboutOpen = 1; homeOpen = 0; break;
+    default: quitReq = 1; break;
+    }
 }
 static void drawHomeTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -4289,19 +4352,28 @@ static void drawHomeTop(void) {
         TC(200, 213, 0.34f, cDim, toastB);
     }
 }
+static void homeFollow(void) {
+    if (homeRow < homeScr) homeScr = homeRow;
+    if (homeRow >= homeScr + HOME_VIS) homeScr = homeRow - HOME_VIS + 1;
+    if (homeScr < 0) homeScr = 0;
+}
 static void drawHomeBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "MENU");
-    if (homeRow < homeScr) homeScr = homeRow;
-    if (homeRow >= homeScr + 5) homeScr = homeRow - 4;
-    for (int r = homeScr; r != HOME_ROWS && r < homeScr + 5; r++) {
-        float y = (float)(32 + (r - homeScr) * 36);
+    homeFollow();
+    for (int v = 0; v != HOME_VIS; v++) {
+        int r = homeScr + v;
+        if (r >= HOME_ROWS) break;
+        float y = (float)(HOME_Y0 + v * HOME_PITCH);
         C2D_DrawRectSolid(2, y, Z_ROW, 306, 32, r == homeRow ? cCursor : cPanel);
         TF(10, y + 1, 0.55f, 292, cText, "%s", homeName[r]);
         TF(10, y + 18, 0.34f, 292, cDim, "%s", homeSub[r]);
     }
-    if (homeScr > 0) TC(314, 28, 0.4f, cDim, "^");
-    if (homeScr + 5 < HOME_ROWS) TC(314, 214, 0.4f, cDim, "v");
+    if (HOME_ROWS > HOME_VIS) {
+        float h = 204.0f * (float)HOME_VIS / (float)HOME_ROWS, y0 = (float)HOME_Y0 + 204.0f * (float)homeScr / (float)HOME_ROWS;
+        C2D_DrawRectSolid(313, y0, Z_MARK, 4, h, cDim);
+    }
+    TF(6, 229, 0.32f, 308, cGC, "%s", statusMsg);
 }
 static void homeInput(u32 down, u32 rep) {
     if (rep & KEY_DOWN) homeRow = (homeRow + 1) % HOME_ROWS;
@@ -4309,7 +4381,7 @@ static void homeInput(u32 down, u32 rep) {
     if (down & KEY_A) homeAct(homeRow);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        if (t.py >= 32 && t.py < 32 + 5 * 36 && ((t.py - 32) % 36) < 32 && homeScr + (t.py - 32) / 36 < HOME_ROWS) { homeRow = homeScr + (t.py - 32) / 36; homeAct(homeRow); }
+        if (t.py >= HOME_Y0 && t.py < HOME_Y0 + HOME_VIS * HOME_PITCH && homeScr + (t.py - HOME_Y0) / HOME_PITCH < HOME_ROWS) { homeRow = homeScr + (t.py - HOME_Y0) / HOME_PITCH; homeAct(homeRow); }
     }
 }
 /* ----- Save data page ----- */
