@@ -137,7 +137,7 @@ static void tx(int align, float x, float y, float s, float maxw, u32 col, const 
     C2D_TextOptimize(&t);
     float w, h;
     if (col == cText && y < 21) col = cOn;          /* header bars are red in both themes */
-    s *= bigText ? 1.28f : 1.12f;                   /* everything is a little larger than the base sizes */
+    s *= bigText == 1 ? 1.28f : bigText == 2 ? 1.20f : 1.12f;                   /* everything is a little larger than the base sizes */
     C2D_TextGetDimensions(&t, s, s, &w, &h);
     float lim = maxw;
     {                                                 /* larger text must still fit its screen */
@@ -2607,7 +2607,7 @@ static void gBuild(void) {
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
-    int vis = (gSec == 4 && !gDet) ? 17 : 10;
+    int vis = (gSec == 4 && !gDet) ? 14 : 10;
     if (gCur >= gScr + vis) gScr = gCur - vis + 1;
     if (gScr < 0) gScr = 0;
 }
@@ -2641,11 +2641,11 @@ static void drawGameTop(void) {
     if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Settings and backup first."); return; }
     if (gSec == 4 && !gDet) {
         static const char *const sn[6] = { "HP", "Atk", "Def", "SpA", "SpD", "Spe" };
-        for (int i = 0; i != 17 && gScr + i < ngr; i++) {
+        for (int i = 0; i != 14 && gScr + i < ngr; i++) {
             const GRow *r = &gr[gScr + i];
-            float y = 28.0f + (float)i * 12.4f;
-            if (r->hdr) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 12, cDark);
-            else if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 13, cSel);
+            float y = 28.0f + (float)i * 15.0f;
+            if (r->hdr) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 14, cDark);
+            else if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 14, cSel);
             if (r->kind == 2) {
                 TF(8, y, 0.32f, 160, cDim, "IV (31 is perfect)");
                 TF(268, y, 0.3f, 100, cDim, "EV (252 per stat)");
@@ -2664,8 +2664,8 @@ static void drawGameTop(void) {
                 }
             } else TF(8, y, 0.36f, 380, r->col, "%s", r->r[0] ? r->r : r->l);
         }
-        if (ngr > 17) {
-            float h = 205.0f * 17.0f / (float)ngr, y0 = 28.0f + 205.0f * (float)gScr / (float)ngr;
+        if (ngr > 14) {
+            float h = 210.0f * 14.0f / (float)ngr, y0 = 28.0f + 210.0f * (float)gScr / (float)ngr;
             C2D_DrawRectSolid(397, y0, Z_MARK, 3, h < 6 ? 6 : h, cDim);
         }
         return;
@@ -3926,14 +3926,14 @@ static void cryLoadCfg(void) {
     if (m >= '0' && m <= '9') musVol = m - '0'; else if (m == 'A') musVol = 10;
     if (sv >= '0' && sv <= '9') sfxVol = sv - '0'; else if (sv == 'A') sfxVol = 10;
     if (th >= '0' && th <= '4') theme = th - '0';
-    if (bt == '1') bigText = 1;
+    if (bt == '1') bigText = 1; else if (bt == '2') bigText = 2;
     { int ml = fgetc(f), mh = fgetc(f); menuSong = (ml >= 0 && mh >= 0 && (ml | mh)) ? ((mh << 8) | ml) - 1 : -1; if (menuSong > 1000) menuSong = -1; }
     fclose(f);
 }
 static void crySaveCfg(void) {
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(CRY_CFG, "wb");
-    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc('0' + theme, f); fputc(bigText ? '1' : '0', f); fputc((menuSong + 1) & 255, f); fputc(((menuSong + 1) >> 8) & 255, f); fclose(f); }
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fputc(sfxVol >= 10 ? 'A' : '0' + sfxVol, f); fputc('0' + theme, f); fputc('0' + bigText, f); fputc((menuSong + 1) & 255, f); fputc(((menuSong + 1) >> 8) & 255, f); fclose(f); }
 }
 static void cryMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
@@ -4768,7 +4768,7 @@ static void drawHomeBottom(void) {
         float h = 204.0f * (float)HOME_VIS / (float)HOME_ROWS, y0 = (float)HOME_Y0 + 204.0f * (float)homeScr / (float)HOME_ROWS;
         C2D_DrawRectSolid(313, y0, Z_MARK, 4, h, cDim);
     }
-    TF(6, 229, 0.32f, 308, cGC, "%s", statusMsg);
+    TF(6, 224, 0.32f, 308, cGC, "%s", statusMsg);
 }
 static void homeInput(u32 down, u32 rep) {
     if (rep & KEY_DOWN) homeRow = (homeRow + 1) % HOME_ROWS;
@@ -4920,7 +4920,7 @@ static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; setScr = 0;
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
     case 0: if (theme) snprintf(o, n, "< %s >", themeNm[theme - 1]); else snprintf(o, n, "< Auto: %s >", themeNm[themeEff()]); break;
-    case 1: snprintf(o, n, "< %s >", bigText ? "Large" : "Normal"); break;
+    case 1: snprintf(o, n, "< %s >", bigText == 1 ? "Large" : bigText == 2 ? "Medium" : "Normal"); break;
     case 2: snprintf(o, n, "DS cart in slot"); break;
     case 3: snprintf(o, n, "< %s >", autoSync ? "ON" : "OFF"); break;
     case 4: snprintf(o, n, "press A"); break;
@@ -4939,7 +4939,7 @@ static int setLimit(int v) { return v < 0 ? 0 : v > 10 ? 10 : v; }
 static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, next, open) */
     switch (r) {
     case 0: theme = (theme + (dir ? dir : 1) + 5) % 5; initColors(); crySaveCfg(); break;
-    case 1: bigText = !bigText; crySaveCfg(); break;
+    case 1: bigText = bigText == 0 ? 2 : bigText == 2 ? 1 : 0; crySaveCfg(); break;
     case 2: if (!dir) syncCart(); break;
     case 3: autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; break;
     case 4: if (!dir) syncFile(); break;
@@ -4978,19 +4978,18 @@ static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "MENU   v%s", APP_VERSION);
     if (setCur < setScr) setScr = setCur;
-    if (setCur >= setScr + 9) setScr = setCur - 8;
-    for (int r = setScr; r < setScr + 9 && r < SET_ROWS; r++) {
-        float y = (float)(27 + (r - setScr) * 16);
-        C2D_DrawRectSolid(2, y, Z_ROW, 316, 15, r == setCur ? cCursor : cPanel);
+    if (setCur >= setScr + 8) setScr = setCur - 7;
+    for (int r = setScr; r < setScr + 8 && r < SET_ROWS; r++) {
+        float y = (float)(27 + (r - setScr) * 17);
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 16, r == setCur ? cCursor : cPanel);
         T(10, y, 0.42f, cText, "%s", setLbl[r]);
         char v[40]; setVal(r, v, sizeof v);
         TRF(310, y, 0.4f, 190, cGold, "%s", v);
     }
-    if (setScr > 0) TR(312, 172, 0.3f, cDim, "more above");
-    if (setScr + 9 < SET_ROWS) TR(312, 176, 0.3f, cDim, "more below");
-    TF(6, 189, 0.36f, 308, cGC, "%s", statusMsg);
-    TF(6, 213, 0.34f, 308, cText, "up/down: pick   A or </>: change / run   B: close");
-    TF(6, 225, 0.34f, 308, cDim, "CSV file: SD card /3ds/dppt_companion/dexmarks.csv");
+    if (SET_ROWS > 8) C2D_DrawRectSolid(317, 27.0f + 136.0f * (float)setScr / (float)SET_ROWS, Z_MARK, 3, 136.0f * 8.0f / (float)SET_ROWS, cDim);
+    TF(6, 172, 0.36f, 308, cGC, "%s", statusMsg);
+    TF(6, 200, 0.34f, 308, cText, "up/down: pick   A or </>: change / run   B: close");
+    TF(6, 214, 0.34f, 308, cDim, "CSV file: SD card /3ds/dppt_companion/dexmarks.csv");
 }
 static void setInput(u32 down, u32 rep) {
     if (down & KEY_B) { setOpen = 0; homeOpen = 1; return; }
@@ -5001,7 +5000,7 @@ static void setInput(u32 down, u32 rep) {
     if (rep & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        if (t.py >= 27 && t.py < 27 + 9 * 16) { setCur = setScr + (t.py - 27) / 16; setChange(setCur, 0); }
+        if (t.py >= 27 && t.py < 27 + 8 * 17) { setCur = setScr + (t.py - 27) / 17; setChange(setCur, 0); }
     }
 }
 int main(void) {
