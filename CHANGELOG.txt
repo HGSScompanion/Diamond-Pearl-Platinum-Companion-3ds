@@ -1,3 +1,6 @@
+Version 1.3.7
+- TMs and HMs: the top list says Renewable or Not renewable next to each move. The bottom screen lists where to get the selected one: Game Corner and Battle Frontier prices, shops, item balls, hidden items and gifts.
+
 Version 1.3.6
 - EV and IV checker now matches the HeartGold and SoulSilver app: column headers, IV and EV cells in columns, name colour by perfect IVs, MAX marker.
 

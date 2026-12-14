@@ -4311,6 +4311,47 @@ static void tmFix(void) {
     if (tmCur >= tmScr + 8) tmScr = tmCur - 7;
 }
 static void tmLabel(int i, char *o, size_t n) { i &= 127; if (i < NTM) snprintf(o, n, "TM%02d", i + 1); else snprintf(o, n, "HM%02d", (i - (NTM - 1)) & 15); }
+/* Where each TM / HM can be had (Platinum): Game Corner and Battle Frontier prices from the game's code, shops / balls / hidden items / gifts from the map data */
+static const unsigned char tmGcN[15] = { 90, 58, 75, 32, 44, 89, 10, 27, 21, 35, 24, 13, 29, 74, 68 };
+static const unsigned short tmGcC[15] = { 2000, 2000, 4000, 4000, 6000, 6000, 6000, 8000, 8000, 10000, 10000, 10000, 10000, 15000, 20000 };
+static const unsigned char tmBpN[15] = { 6, 73, 61, 45, 40, 31, 8, 4, 81, 30, 53, 36, 59, 71, 26 };
+static const unsigned char tmBpC[15] = { 32, 32, 32, 32, 40, 40, 48, 48, 64, 64, 64, 80, 80, 80, 80 };
+static unsigned char tmShop[NTMS];
+static char tmRow[16][72]; static int tmRowN = 0, tmRowMore = 0, tmFor = -1;
+static int tmGc(int tm) { for (int i = 0; i != 15; i++) if (tmGcN[i] == tm + 1) return tmGcC[i]; return 0; }
+static int tmBp(int tm) { for (int i = 0; i != 15; i++) if (tmBpN[i] == tm + 1) return tmBpC[i]; return 0; }
+static int tmRenewable(int k) { return k < NTM && (tmShop[k] || tmGc(k) || tmBp(k)); }
+static void tmPrep(void) {
+    tmFor = -1; memset(tmShop, 0, sizeof tmShop);
+    if (!mpLoad()) return;
+    for (int i = 0; i != mpNM; i++) {
+        const unsigned char *m = mpMapP[i];
+        int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9);
+        const unsigned char *pp = m + 11 + 8 * (nt + ni + nh + nw);
+        for (int j = 0; j != np; j++, pp += 24) {
+            if (!(pp[6] & 8)) continue;
+            int sh = pp[17] - 1;
+            if (sh > 0 && sh < mpShopN) for (int k = 0; k != mpShopP[sh][2]; k++) { int it = rd16(mpShopP[sh] + 3 + 3 * k) - 328; if (it >= 0 && it < NTM) tmShop[it] = 1; }
+        }
+    }
+}
+static void tmDetail(int k) {
+    tmFor = k; tmRowN = 0; tmRowMore = 0;
+    if (!mpBin) return;
+    int save = nmr; nmr = 0; int c = 0;
+    if (k < NTM) {
+        int g = tmGc(k), b = tmBp(k);
+        if (g) snprintf(tmRow[tmRowN++], sizeof tmRow[0], "Game Corner prize: %d coins", g);
+        if (b) snprintf(tmRow[tmRowN++], sizeof tmRow[0], "Battle Frontier: %d BP", b);
+    }
+    for (int i = 0; i != mpNM; i++) fnOcc(i, 328 + k, &c, 1);
+    for (int i = 0; i != nmr; i++) {
+        if (tmRowN >= 16) { tmRowMore++; continue; }
+        const char *w = mr[i].r, *lead = !strcmp(w, "sold here") ? "Shop: " : !strcmp(w, "gift") ? "Gift: " : !strcmp(w, "hidden") ? "Hidden item: " : !strcmp(w, "berry tree") ? "Berry tree: " : "Item ball: ";
+        snprintf(tmRow[tmRowN++], sizeof tmRow[0], "%s%s", lead, mr[i].l);
+    }
+    nmr = save;
+}
 static void drawTmTop(void) {
     T(8, 1, 0.6f, cText, "TMs AND HMs");
     TR(392, 6, 0.4f, cDim, "%d / %d", tmCur + 1, NTMS);
@@ -4318,6 +4359,7 @@ static void drawTmTop(void) {
     C2D_DrawRectSolid(0, 26, Z_ROW, 400, 17, cDark);
     TF(10, 27, 0.38f, 50, cGold, "TM / HM");
     TF(84, 27, 0.38f, 120, cGold, "MOVE");
+    TF(196, 27, 0.38f, 80, cGold, "SOURCE");
     TRF(296, 27, 0.38f, 70, cGold, "POWER");
     TRF(354, 27, 0.38f, 70, cGold, "ACCURACY");
     TRF(392, 27, 0.38f, 40, cGold, "PP");
@@ -4326,7 +4368,8 @@ static void drawTmTop(void) {
         char lb[8]; tmLabel(k, lb, sizeof lb);
         if (k == tmCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 22, cCursor);
         TF(10, y, 0.5f, 64, cGold, "%s", lb);
-        TF(84, y, 0.5f, 170, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+        TF(84, y, 0.5f, 108, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+        TF(196, y + 3, 0.36f, 74, tmRenewable(k) ? cGC : cDim, "%s", tmRenewable(k) ? "Renewable" : "Not renewable");
         if (mv > 0 && mv < NMOVE + 1) {
             const u8 *m = dxMoveTab() + 5 * mv;
             char pw[8], ac[8], pp[8];
@@ -4342,18 +4385,23 @@ static void drawTmTop(void) {
 static void drawTmBottom(void) {
     if (!dxBin) return;
     int mv = dxRd16(dxTmList() + 2 * tmCur); char lb[8]; tmLabel(tmCur, lb, sizeof lb);
-    TC(160, 36, 0.6f, cGold, "%s", lb);
-    TC(160, 62, 0.5f, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
+    TC(160, 30, 0.55f, cGold, "%s", lb);
+    TC(160, 52, 0.5f, cText, "%s", mv > 0 && mv < NMOVE + 1 ? moveNames[mv] : "?");
     if (mv > 0 && mv < NMOVE + 1) {
         const u8 *m = dxMoveTab() + 5 * mv;
         char pw[8], ac[8];
         if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-");
         if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
-        TC(160, 90, 0.42f, cText, "Type %s   Power %s   Accuracy %s   PP %d", dxTypeName[m[0] < 18 ? m[0] : 9], pw, ac, m[4]);
+        TC(160, 80, 0.4f, cText, "Type %s   Power %s   Accuracy %s   PP %d", dxTypeName[m[0] < 18 ? m[0] : 9], pw, ac, m[4]);
     }
-    TC(160, 130, 0.4f, cText, "A: where to find it (Map data)");
-    TC(160, 150, 0.34f, cDim, "The Pokedex entry of each Pokemon says which can learn it.");
-    TC(160, 206, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   B: back");
+    if (tmFor != tmCur) tmDetail(tmCur);
+    int rn = tmRenewable(tmCur);
+    TC(160, 110, 0.4f, rn ? cGC : cGold, "%s", rn ? "Renewable: you can get more copies" : "Not renewable: only the copies below");
+    float y = 126.0f;
+    for (int i = 0; i != tmRowN && y < 200; i++, y += 11.5f) TF(8, y, 0.34f, 304, cText, "%s", tmRow[i]);
+    if (tmRowMore && y < 205) TF(8, y, 0.32f, 304, cDim, "+%d more, press A", tmRowMore);
+    if (!tmRowN) TF(8, 126, 0.36f, 304, cDim, "No place recorded; press A to check the map data.");
+    TC(160, 214, 0.32f, cDim, "A: map data   Up/Down: 1   Left/Right: 10   B: back");
 }
 static void tmInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
@@ -4543,7 +4591,7 @@ static void toolsInput0(u32 down, u32 rep) {
         if (rep & KEY_UP) tlListMove(-1);
         if (down & KEY_R) tlListGroup(1);
         if (down & KEY_L) tlListGroup(-1);
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { tlSub = 0; tlOpen = 0; dxOpenScreen(); dxToolsRet = 1; if (dxBin) { dxAux = 1; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { tlSub = 0; tlOpen = 0; dxOpenScreen(); dxToolsRet = 1; if (dxBin) { dxAux = 1; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); tmPrep(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
         if (down & KEY_TOUCH) {
             touchPosition t; hidTouchRead(&t);
             int k = tlListScr + (int)((t.py - 27) / 18.5f);
