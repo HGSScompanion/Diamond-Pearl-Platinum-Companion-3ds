@@ -1,3 +1,6 @@
+1.0.13
+- Map data: pictures for every map, rendered from the game own map models (terrain and buildings). The plot now shows the map under the markers, so doors, trainers, items and people sit where they are in the game.
+
 1.0.12
 - Map data: berry trees (type and yield) on maps and in the Item finder.
 - Walkthrough: 56 steps. Added Valley Windworks, Eterna Galactic building, Galactic HQ, Fly, Defog, the lakes, Old Chateau and Battle Frontier.

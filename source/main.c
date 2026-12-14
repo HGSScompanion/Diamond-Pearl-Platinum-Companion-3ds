@@ -2662,6 +2662,60 @@ static void fnBuildPlaces(int it) {
     for (int i = 0; i != mpNM; i++) fnOcc(i, it, &c, 1);
     mpFind = 2; mpCur = mpScr = 0; mpFix();
 }
+
+/* ----- map pictures (romfs:/mapimg.bin "MPI1": rendered from the game's map models) ----- */
+static C3D_Tex mpImgTex; static int mpImgOk = 0, mpImgFor = -2, mpImgW = 0, mpImgH = 0, mpImgX0 = 0, mpImgY0 = 0, mpImgTW = 0, mpImgTH = 0;
+static void mpImgFree(void) { if (mpImgOk) C3D_TexDelete(&mpImgTex); mpImgOk = 0; mpImgFor = -2; }
+static int mpImgLoad(int map) {
+    if (map == mpImgFor) return mpImgOk;
+    mpImgFree(); mpImgFor = map;
+    FILE *f = fopen("romfs:/mapimg.bin", "rb");
+    if (!f) return 0;
+    u8 hd[8]; u8 pal[768]; u8 e[16];
+    int ok = fread(hd, 1, 8, f) == 8 && !memcmp(hd, "MPI1", 4) && fread(pal, 1, 768, f) == 768;
+    int n = rd16(hd + 4);
+    if (!ok || map < 0 || map >= n) { fclose(f); return 0; }
+    fseek(f, 8 + 768 + 16 * map, SEEK_SET);
+    if (fread(e, 1, 16, f) != 16) { fclose(f); return 0; }
+    u32 off = rd32(e), sz = rd32(e + 4); int w = rd16(e + 8), h = rd16(e + 10);
+    if (!sz || w < 8 || h < 8 || w > 1024 || h > 1024) { fclose(f); return 0; }
+    u8 *z = (u8 *)malloc(sz);
+    if (!z) { fclose(f); return 0; }
+    fseek(f, (long)(8 + 768 + 16 * n + off), SEEK_SET);
+    ok = fread(z, 1, sz, f) == sz; fclose(f);
+    int tw = 8, th = 8; while (tw < w) tw <<= 1; while (th < h) th <<= 1;
+    if (!ok || !C3D_TexInit(&mpImgTex, tw, th, GPU_RGBA5551)) { free(z); return 0; }
+    u16 p5[256];
+    for (int i = 0; i != 256; i++) p5[i] = i ? (u16)(((pal[3 * i] >> 3) << 11) | ((pal[3 * i + 1] >> 3) << 6) | ((pal[3 * i + 2] >> 3) << 1) | 1) : 0;
+    u16 *dst = (u16 *)mpImgTex.data;
+    memset(dst, 0, (size_t)tw * th * 2);
+    int pos = 0; u32 i = 0;
+    while (i < sz && pos < w * h) {
+        int c = z[i++], cnt, v = -1;
+        if (c < 128) cnt = c + 1; else { cnt = c - 128 + 3; if (i >= sz) break; v = z[i++]; }
+        for (int k = 0; k != cnt && pos < w * h; k++, pos++) {
+            int idx = v >= 0 ? v : (i < sz ? z[i++] : 0);
+            if (!idx) continue;
+            int x = pos % w, y = pos / w;
+            int m = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+            dst[((y >> 3) * (tw >> 3) + (x >> 3)) * 64 + m] = p5[idx];
+        }
+    }
+    free(z);
+    GSPGPU_FlushDataCache(dst, (size_t)tw * th * 2);
+    C3D_TexSetFilter(&mpImgTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&mpImgTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    mpImgW = w; mpImgH = h; mpImgX0 = rd16(e + 12); mpImgY0 = rd16(e + 14); mpImgTW = tw; mpImgTH = th; mpImgOk = 1;
+    return 1;
+}
+static void mpImgDraw(float ox, float oy, float sc) {
+    if (!mpImgOk) return;
+    Tex3DS_SubTexture sub;
+    sub.width = (u16)mpImgW; sub.height = (u16)mpImgH;
+    sub.left = 0.0f; sub.right = (float)mpImgW / mpImgTW; sub.top = 1.0f; sub.bottom = 1.0f - (float)mpImgH / mpImgTH;
+    C2D_Image img = { &mpImgTex, &sub };
+    C2D_DrawImageAt(img, ox, oy, Z_ROW + 0.05f, NULL, sc / 4.0f, sc / 4.0f);
+}
 static void drawMapTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
@@ -2713,6 +2767,7 @@ static void drawMapBottom(void) {
     }
     TC(160, 3, 0.5f, cText, mpMap < 0 ? "MAPS" : "PLOT");
     if (mpMap < 0) {
+        mpImgFree();
         TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   L/R: jump 10");
         TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors only / all   X: find item");
         TC(160, 104, 0.4f, cDim, "B: back");
@@ -2725,11 +2780,14 @@ static void drawMapBottom(void) {
     const unsigned char *p = m + 11, *pp = m + 11 + 8 * n8;
     int x0 = 99999, x1 = -1, z0 = 99999, z1 = -1;
     for (int i = 0; i != n8 + np; i++) { const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8); int x = rd16(q), z = rd16(q + 2); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    int hasImg = mpImgLoad(mpMap);
+    if (hasImg) { x0 = mpImgX0; z0 = mpImgY0; x1 = x0 + mpImgW / 4 - 1; z1 = z0 + mpImgH / 4 - 1; }
     if (x1 < 0) { TC(160, 110, 0.4f, cDim, "No points on this map"); return; }
     float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
     float sc = 296.0f / w; if (200.0f / h < sc) sc = 200.0f / h; if (sc > 12.0f) sc = 12.0f; if (sc < 1.0f) sc = 1.0f;
     float ox = 160.0f - w * sc / 2, oy = 130.0f - h * sc / 2;
     C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
+    if (hasImg) mpImgDraw(ox, oy, sc);
     for (int i = 0; i != n8 + np; i++) {
         const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
         u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
