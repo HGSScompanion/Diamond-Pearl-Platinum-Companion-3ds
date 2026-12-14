@@ -1,3 +1,9 @@
+Version 1.3.5
+- L/R no longer page or switch tabs anywhere. The D-pad (left/right) does that instead.
+- Map views: L/R zoom in and out (x1 to x4) and the view follows the selected spot.
+- Item finder, Pokedex detail and the tools list: L/R jump between sections.
+- Game save info sections are in the same order as the HeartGold and SoulSilver app.
+
 Version 1.3.4
 - Daily and weekly events is now a list of pages (Today, This week) on the bottom screen, like the HeartGold and SoulSilver app. A opens a page, then A shows details and Y ticks.
 - Progress dashboard no longer shows Party.

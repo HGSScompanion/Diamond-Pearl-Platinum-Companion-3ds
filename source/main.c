@@ -1979,7 +1979,7 @@ static void dxRowAct(void) {
     else if (a >= 10 && a <= 21) { dxPop(); dxMenuCmd(a); }
 }
 
-static void dxRowsMove(u32 rep) {
+static void dxSecJump(int d) { int c = dxCur < 0 ? 0 : dxCur, t = -1; if (d > 0) { for (int k = c + 1; k < dxN; k++) if (dxr[k].act == 9 && dxr[k].hdr == 2) { t = k; break; } if (t < 0) for (int k = 0; k < dxN; k++) if (dxr[k].act == 9 && dxr[k].hdr == 2) { t = k; break; } } else { for (int k = c - 1; k >= 0; k--) if (dxr[k].act == 9 && dxr[k].hdr == 2) { t = k; break; } if (t < 0) for (int k = dxN - 1; k >= 0; k--) if (dxr[k].act == 9 && dxr[k].hdr == 2) { t = k; break; } } if (t >= 0) { dxCur = t; dxCurFix(); } }static void dxRowsMove(u32 rep) {
     if ((rep & KEY_DOWN) && dxN > 1 && dxCur >= dxN - 1) dxCur = -1;       /* past the last row: wrap to the top */
     if ((rep & KEY_UP) && dxN > 1 && dxCur <= 0) dxCur = dxN;              /* above the first row: wrap to the bottom */
     if (rep & KEY_DOWN) dxCur++;
@@ -2026,8 +2026,8 @@ static void dexInput(u32 down, u32 rep) {
         if (rep & KEY_UP) pos--;
         if (rep & KEY_RIGHT) pos += 10;
         if (rep & KEY_LEFT) pos -= 10;
-        if (rep & KEY_R) pos += 50;
-        if (rep & KEY_L) pos -= 50;
+
+
         if (pos < 1) pos = 1;
         if (pos > dxLN) pos = dxLN;
         dxSel = dxList[pos - 1];
@@ -2039,10 +2039,10 @@ static void dexInput(u32 down, u32 rep) {
     }
     if (down & KEY_SELECT) { dxGo(5, 0); return; }
     if ((down & KEY_Y) && dxSlotN[dxSel] > 0) dxSlot++;
-    int pp = dxPage, rb = 0;
+    int pp = dxPage, rb = 0; if (dxFlat) { if (down & KEY_R) dxSecJump(1); if (down & KEY_L) dxSecJump(-1); }
     if (!dxFlat) {
-        if (down & KEY_R) dxPage = (dxPage + 1) % DX_NP;
-        if (down & KEY_L) dxPage = (dxPage + DX_NP - 1) % DX_NP;
+
+
     }
     if ((down & KEY_X) && (dxFlat ? dxCurSec() == 7 : dxPage == 7)) { dxSortMode = !dxSortMode; if (!dxFlat) { dxPgScr = 0; dxCur = 0; } rb = 1; }
     if (dxPage != pp) { dxPgScr = 0; dxCur = 0; rb = 1; }
@@ -2592,7 +2592,9 @@ static void gBuild(void) {
 }
 static int gOpen = 0, gMenu = 1, gMenuRow = 0;
 static void wtNextText(char *a, size_t na, char *b, size_t nb);
-static void gOpenInfo(void) { gOpen = 1; gDet = 0; gMenu = 1; gMenuRow = gSec; gCur = gScr = 0; gBagOff = -1; gBuild(); }
+static const int gOrd[GSECS] = { 0, 8, 1, 2, 3, 4, 7, 5, 6 };
+static int gPos(int sec) { for (int i = 0; i != GSECS; i++) if (gOrd[i] == sec) return i; return 0; }
+static void gOpenInfo(void) { gOpen = 1; gDet = 0; gMenu = 1; gMenuRow = gPos(gSec); gCur = gScr = 0; gBagOff = -1; gBuild(); }
 static void drawGameTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
@@ -2645,9 +2647,9 @@ static void drawGameBottom(void) {
     }
     for (int r = 0; r != GSECS; r++) {
         float y = (float)(27 + r * 17);
-        int on = gMenu ? r == gMenuRow : r == gSec;
+        int on = gMenu ? r == gMenuRow : gOrd[r] == gSec;
         C2D_DrawRectSolid(2, y, Z_ROW, 316, 16, on ? (gMenu ? cCursor : cSel) : cPanel);
-        TC(160, y + 1, 0.42f, on ? cText : cDim, "%s", gSecName[r]);
+        TC(160, y + 1, 0.42f, on ? cText : cDim, "%s", gSecName[gOrd[r]]);
     }
     static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: scroll   </>: page", "up/down: pick   A: details", "" };
     TF(6, 184, 0.36f, 308, cText, "%s", gMenu ? "up/down: pick   A: open" : hint[gSec]);
@@ -2669,11 +2671,11 @@ static void gameInput(u32 down, u32 rep) {
             touchPosition t; hidTouchRead(&t);
             if (t.py >= 27 && t.py < 27 + GSECS * 17) { gMenuRow = (t.py - 27) / 17; go = 1; }
         }
-        if (go && (gMenuRow != 8 || svGen)) { gOpenSec(gMenuRow); return; }
+        if (go && (gOrd[gMenuRow] != 8 || svGen)) { gOpenSec(gOrd[gMenuRow]); return; }
         if (down & KEY_B) { gOpen = 0; homeOpen = 1; }
         return;
     }
-    if (down & KEY_B) { gMenu = 1; gMenuRow = gSec; return; }
+    if (down & KEY_B) { gMenu = 1; gMenuRow = gPos(gSec); return; }
     if (rep & KEY_DOWN) { gCur = gCur + 1 < ngr ? gCur + 1 : gCur; gBuild(); }
     if (rep & KEY_UP) { gCur = gCur > 0 ? gCur - 1 : 0; gBuild(); }
     if (rep & KEY_RIGHT) { gCur = gCur + 10 < ngr ? gCur + 10 : ngr - 1; gBuild(); }
@@ -2837,7 +2839,8 @@ static void mpFix(void) {
     if (mpCur >= mpScr + 10) mpScr = mpCur - 9;
     if (mpScr < 0) mpScr = 0;
 }
-static void mpEnter(int map) { mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
+static int mpZoom = 1;
+static void mpEnter(int map) { mpZoom = 1; mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
 static int wrLoad(void);
 static int mpWorld = 0, mpWorldBack = 0;
 static void mpOpenIt(void) {
@@ -2958,11 +2961,17 @@ static int mpImgLoad(int map) {
     mpImgS = eS; mpImgW = w; mpImgH = h; mpImgX0 = rd16(e + 12); mpImgY0 = rd16(e + 14) & 0x7FFF; mpImgTW = tw; mpImgTH = th; mpImgOk = 1;
     return 1;
 }
-static void mpImgDraw(float ox, float oy, float sc) {
+static void mpImgDraw(float ox, float oy, float sc, int tx, int tz, int tw, int th) {
     if (!mpImgOk) return;
     Tex3DS_SubTexture sub;
-    sub.width = (u16)mpImgW; sub.height = (u16)mpImgH;
-    sub.left = 0.0f; sub.right = (float)mpImgW / mpImgTW; sub.top = 1.0f; sub.bottom = 1.0f - (float)mpImgH / mpImgTH;
+    int px = tx * mpImgS, pz = tz * mpImgS, pw = tw * mpImgS, ph = th * mpImgS;
+    if (px < 0) { px = 0; }
+    if (pz < 0) { pz = 0; }
+    if (px + pw > mpImgW) { pw = mpImgW - px; }
+    if (pz + ph > mpImgH) { ph = mpImgH - pz; }
+    if (pw < 1 || ph < 1) return;
+    sub.width = (u16)pw; sub.height = (u16)ph;
+    sub.left = (float)px / mpImgTW; sub.right = (float)(px + pw) / mpImgTW; sub.top = 1.0f - (float)pz / mpImgTH; sub.bottom = 1.0f - (float)(pz + ph) / mpImgTH;
     C2D_Image img = { &mpImgTex, &sub };
     C2D_DrawImageAt(img, ox, oy, Z_ROW + 0.05f, NULL, sc / (float)mpImgS, sc / (float)mpImgS);
 }
@@ -3096,7 +3105,7 @@ static void drawWorldBottom(void) {
     }
     int c = wrSel >= 0 ? wrCellOf(wrSel) : -1;
     if (c >= 0 && wrNameG[c] < wrNStr) { char a[56]; size_t nl = rd16(wrStr[wrNameG[c]]); if (nl > 55) nl = 55; memcpy(a, (const char *)wrStr[wrNameG[c]] + 2, nl); a[nl] = 0; TF(6, 214, 0.42f, 308, cText, "%s", a); }
-    TF(4, 227, 0.3f, 312, cDim, "D-pad: place  L/R: next  A: in-game map  Y: list  X: find item  B: back");
+    TF(4, 227, 0.3f, 312, cDim, "D-pad: place  A: in-game map  Y: list  X: find item  B: back");
 }
 static void wrInput(u32 down, u32 rep) {
     if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
@@ -3104,8 +3113,6 @@ static void wrInput(u32 down, u32 rep) {
     if (rep & KEY_LEFT) wrMove(-1, 0);
     if (rep & KEY_DOWN) wrMove(0, 1);
     if (rep & KEY_UP) wrMove(0, -1);
-    if (down & KEY_R) wrStep(1);
-    if (down & KEY_L) wrStep(-1);
     if (down & KEY_Y) { mpWorld = 0; mpMakeList(); mpCur = 0; for (int i = 0; i != mpListN; i++) if (mpList[i] == wrSel) mpCur = i; mpScr = 0; mpFix(); return; }
     if (down & KEY_X) { mpWorld = 0; fnBuildList(); return; }
     int open = down & KEY_A;
@@ -3169,25 +3176,38 @@ static void mpPlot(float cx, float cy, float mw, float mh, float ly) {
     int hasImg = mpImgLoad(mpMap);
     if (hasImg) { x0 = mpImgX0; z0 = mpImgY0; x1 = x0 + mpImgW / mpImgS - 1; z1 = z0 + mpImgH / mpImgS - 1; }
     if (x1 < 0) { TC(cx, cy, 0.4f, cDim, "No points on this map"); return; }
-    float w = (float)(x1 - x0 + 1), h = (float)(z1 - z0 + 1);
-    float sc = mw / w; if (mh / h < sc) sc = mh / h; if (sc > 24.0f) sc = 24.0f; if (sc < 1.0f) sc = 1.0f;
-    float ox = cx - w * sc / 2, oy = cy - h * sc / 2;
-    C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, w * sc + 8, h * sc + 8, cPanel);
-    if (hasImg) mpImgDraw(ox, oy, sc);
+    int w = x1 - x0 + 1, h = z1 - z0 + 1;
+    float sc = mw / (float)w; if (mh / (float)h < sc) sc = mh / (float)h; if (sc > 24.0f) sc = 24.0f; if (sc < 1.0f) sc = 1.0f;
+    sc *= (float)mpZoom;
+    int vw = (int)(mw / sc), vh = (int)(mh / sc);
+    if (vw > w) { vw = w; }
+    if (vh > h) { vh = h; }
+    if (vw < 1) { vw = 1; }
+    if (vh < 1) { vh = 1; }
+    int fx = x0 + w / 2, fz = z0 + h / 2;
+    if (mpCur < nmr && (mr[mpCur].x || mr[mpCur].z)) { fx = mr[mpCur].x; fz = mr[mpCur].z; }
+    int vx0 = fx - vw / 2, vz0 = fz - vh / 2;
+    if (vx0 + vw > x1 + 1) { vx0 = x1 + 1 - vw; }
+    if (vx0 < x0) { vx0 = x0; }
+    if (vz0 + vh > z1 + 1) { vz0 = z1 + 1 - vh; }
+    if (vz0 < z0) { vz0 = z0; }
+    float ox = cx - vw * sc / 2, oy = cy - vh * sc / 2;
+    C2D_DrawRectSolid(ox - 4, oy - 4, Z_ROW, vw * sc + 8, vh * sc + 8, cPanel);
+    if (hasImg) mpImgDraw(ox, oy, sc, vx0 - x0, vz0 - z0, vw, vh);
     for (int i = 0; i != n8 + np; i++) {
         const unsigned char *q = i < n8 ? p + 8 * i : pp + 24 * (i - n8);
+        int qx = rd16(q), qz = rd16(q + 2);
+        if (qx < vx0 || qx >= vx0 + vw || qz < vz0 || qz >= vz0 + vh) continue;
         u32 c = i < nt ? cRed : i < nt + ni ? cGold : i < nt + ni + nh ? cCyan : i < n8 ? cText : cGC;
         float sz = sc < 4 ? 4.0f : sc;
-        C2D_DrawRectSolid(ox + (rd16(q) - x0) * sc + (sc - sz) / 2, oy + (rd16(q + 2) - z0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
+        C2D_DrawRectSolid(ox + (qx - vx0) * sc + (sc - sz) / 2, oy + (qz - vz0) * sc + (sc - sz) / 2, Z_ROW + 0.1f, sz, sz, c);
     }
-    if (mpCur < nmr && (mr[mpCur].kind || mpPer >= 0)) {
+    if (mpCur < nmr && (mr[mpCur].kind || mpPer >= 0) && (mr[mpCur].x || mr[mpCur].z) && mr[mpCur].x >= vx0 && mr[mpCur].x < vx0 + vw && mr[mpCur].z >= vz0 && mr[mpCur].z < vz0 + vh) {
         float sz = (sc < 4 ? 4.0f : sc) + 6.0f;
-        float cx = ox + (mr[mpCur].x - x0) * sc + sc / 2, cy = oy + (mr[mpCur].z - z0) * sc + sc / 2;
-        if (mr[mpCur].x || mr[mpCur].z) {
-            C2D_DrawRectSolid(cx - sz / 2, cy - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
-            C2D_DrawRectSolid(cx - sz / 2 + 2, cy - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
-            C2D_DrawRectSolid(cx - 2, cy - 2, Z_ROW + 0.4f, 4, 4, cText);
-        }
+        float px = ox + (mr[mpCur].x - vx0) * sc + sc / 2, py = oy + (mr[mpCur].z - vz0) * sc + sc / 2;
+        C2D_DrawRectSolid(px - sz / 2, py - sz / 2, Z_ROW + 0.2f, sz, sz, cGC);
+        C2D_DrawRectSolid(px - sz / 2 + 2, py - sz / 2 + 2, Z_ROW + 0.3f, sz - 4, sz - 4, cPanel);
+        C2D_DrawRectSolid(px - 2, py - 2, Z_ROW + 0.4f, 4, 4, cText);
     }
     TC(cx, ly, 0.32f, cDim, "red trainer  gold item  cyan hidden  white door  green person");
 }
@@ -3195,8 +3215,8 @@ static void drawMapBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     if (mpFind) {
         TC(160, 3, 0.5f, cText, "ITEM FINDER");
-        TC(160, 60, 0.4f, cDim, "Up/Down: pick   L/R: jump 10");
-        TC(160, 82, 0.4f, cDim, mpFind == 1 ? "A: where is it" : "A: open that map");
+        TC(160, 60, 0.4f, cDim, "Up/Down: pick   Left/Right: jump 10");
+        TC(160, 82, 0.4f, cDim, mpFind == 1 ? "A: where is it   L/R: next category" : "A: open that map");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "TMs, HMs, balls, hidden items, gifts, shops.");
         return;
@@ -3205,7 +3225,7 @@ static void drawMapBottom(void) {
     TC(160, 3, 0.5f, cText, mpMap < 0 ? "MAPS" : "PLOT");
     if (mpMap < 0) {
         mpImgFree();
-        TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   L/R: jump 10");
+        TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   Left/Right: jump 10");
         TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors / all   X: find item");
         TC(160, 126, 0.4f, cDim, "SELECT: Town Map");
         TC(160, 104, 0.4f, cDim, "B: back");
@@ -3221,20 +3241,25 @@ static void drawMapBottom(void) {
             TF(6, y, 0.4f, 210, r->col, "%s", r->l);
             if (r->r[0]) TRF(314, y, 0.36f, 100, r->hdr ? cGold : cText, "%s", r->r);
         }
-        TC(160, 227, 0.3f, cDim, "Y: back to list  SELECT: time (%s)", todName());
+        TC(160, 227, 0.3f, cDim, "Y: back to list  L/R: zoom x%d  SELECT: time (%s)", mpZoom, todName());
         return;
     }
     mpPlot(160, 130, 296, 200, 214);
-    TC(160, 227, 0.3f, cDim, "Y: big picture  SELECT: time (%s)", todName());
+    TC(160, 227, 0.3f, cDim, "Y: big picture  L/R: zoom x%d  SELECT: time (%s)", mpZoom, todName());
 }
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
         if (down & KEY_B) { if (mpFind == 2 && mpRetTools == 1) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 6; return; } if (mpFind == 1 && mpRetTools == 2) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 0; return; } if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
         int fdir = 0;
+        if (mpFind == 1 && (down & (KEY_L | KEY_R))) {
+            int d = (down & KEY_R) ? 1 : -1, t = mpCur;
+            if (d > 0) { while (t < nmr - 1 && !mr[t].hdr) t++; while (t < nmr - 1 && mr[t].hdr) t++; if (!mr[t].hdr) mpCur = t; }
+            else { while (t > 0 && !mr[t].hdr) t--; while (t > 0 && mr[t].hdr) t--; while (t > 0 && !mr[t - 1].hdr) t--; if (!mr[t].hdr) mpCur = t; }
+        }
         if (rep & KEY_DOWN) { mpCur++; fdir = 1; }
         if (rep & KEY_UP) { mpCur--; fdir = -1; }
-        if ((rep & KEY_RIGHT) || (down & KEY_R)) { mpCur += 10; fdir = 1; }
-        if ((rep & KEY_LEFT) || (down & KEY_L)) { mpCur -= 10; fdir = -1; }
+        if (rep & KEY_RIGHT) { mpCur += 10; fdir = 1; }
+        if (rep & KEY_LEFT) { mpCur -= 10; fdir = -1; }
         if (mpCur < 0) mpCur = 0;
         if (mpCur >= nmr) mpCur = nmr - 1;
         if (fdir && mpFind == 1) {
@@ -3258,8 +3283,6 @@ static void mapInput(u32 down, u32 rep) {
         if (rep & KEY_UP) mpCur--;
         if (rep & KEY_RIGHT) mpCur += 10;
         if (rep & KEY_LEFT) mpCur -= 10;
-        if (down & KEY_R) mpCur += 10;
-        if (down & KEY_L) mpCur -= 10;
         if (down & KEY_X) { fnBuildList(); return; }
         if (down & KEY_Y) { int cur = mpListN ? mpList[mpCur < mpListN ? mpCur : 0] : 0; mpOutOnly = !mpOutOnly; mpMakeList(); mpCur = 0; for (int i = 0; i != mpListN; i++) if (mpList[i] == cur) mpCur = i; mpScr = 0; }
         if (mpCur < 0) mpCur = 0;
@@ -3281,6 +3304,8 @@ static void mapInput(u32 down, u32 rep) {
     }
     if (down & KEY_SELECT) todCycle();
     if (down & KEY_Y) mpBig = !mpBig;
+    if (down & KEY_R) { mpZoom = mpZoom < 4 ? mpZoom + 1 : 4; }
+    if (down & KEY_L) { mpZoom = mpZoom > 1 ? mpZoom - 1 : 1; }
     if (rep & KEY_DOWN) mpCur++;
     if (rep & KEY_UP) mpCur--;
     if (rep & KEY_RIGHT) mpCur += 10;
@@ -3498,14 +3523,14 @@ static void drawWalkBottom(void) {
     else TC(160, 120, 0.4f, cDim, wtDone(g) ? "[x] Done" : "[ ] Not done yet");
     TC(160, 176, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : wtFlagDone(g) ? "Ticked from your Platinum save." : "Y: tick / untick this step (Platinum saves tick some steps themselves)");
     TC(160, 192, 0.34f, cDim, wtDet ? "up/down: next step   Y: tick   B: back to the list" : "up/down: choose   A: details   Y: tick");
-    TC(160, 206, 0.34f, cDim, "L/R: chapter   B: back");
+    TC(160, 206, 0.34f, cDim, "Left/Right: chapter   B: back");
 }
 static void walkInput(u32 down, u32 rep) {
     if (down & KEY_B) { if (wtDet) wtDet = 0; else if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
     if (rep & KEY_DOWN) wtCur++;
     if (rep & KEY_UP) wtCur--;
-    if (down & KEY_R) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur += 8; }
-    if (down & KEY_L) { if (wtChap >= 0) { wtChap = (wtChap + W_NCHAP - 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur -= 8; }
+    if (down & KEY_RIGHT) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur += 8; }
+    if (down & KEY_LEFT) { if (wtChap >= 0) { wtChap = (wtChap + W_NCHAP - 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur -= 8; }
     wtFix();
     if (down & KEY_A) {
         if (wtChap < 0) { wtChap = wtCur; wtCur = 0; wtScr = 0; for (int i = 0; i != wChap[wtChap].n; i++) if (!wtDone(wChap[wtChap].first + i)) { wtCur = i; break; } wtFix(); }
@@ -3719,13 +3744,13 @@ static void drawDailyBottom(void) {
         wtWrap(12, 80, 296, 0.4f, cText, e->desc);
     }
     TC(160, 176, 0.34f, cDim, dyTab == 0 ? "Ticks clear every day" : "Ticks clear every week");
-    TC(160, 190, 0.34f, cDim, dyDet ? "Y: tick or untick" : "A: details   Y: tick   L/R: Today / This week");
+    TC(160, 190, 0.34f, cDim, dyDet ? "Y: tick or untick" : "A: details   Y: tick");
     TC(160, 206, 0.34f, cDim, "B: back to the list of pages");
 }
 static void dailyInput(u32 down, u32 rep) {
     if (dyMenu) {
         if (down & KEY_B) { tlSub = 0; return; }
-        if ((rep & (KEY_UP | KEY_DOWN)) || (down & (KEY_L | KEY_R))) { dyTab = !dyTab; dyCur = dyScr = 0; dyBuild(); }
+        if (rep & (KEY_UP | KEY_DOWN)) { dyTab = !dyTab; dyCur = dyScr = 0; dyBuild(); }
         if (down & KEY_A) dyMenu = 0;
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 46 && t.py < 46 + 2 * 18.5f) { int r = (int)((t.py - 46) / 18.5f); if (r == dyTab) dyMenu = 0; else { dyTab = r; dyCur = dyScr = 0; dyBuild(); } } }
         return;
@@ -3736,7 +3761,6 @@ static void dailyInput(u32 down, u32 rep) {
         return;
     }
     if (down & KEY_B) { dyMenu = 1; return; }
-    if (down & (KEY_L | KEY_R)) { dyTab = !dyTab; dyCur = dyScr = 0; }
     if (rep & KEY_DOWN) dyCur++;
     if (rep & KEY_UP) dyCur--;
     dyBuild();
@@ -3815,8 +3839,6 @@ static void mvInput(u32 down, u32 rep) {
     if (rep & KEY_UP) mvCur--;
     if (rep & KEY_RIGHT) mvCur += 10;
     if (rep & KEY_LEFT) mvCur -= 10;
-    if (down & KEY_R) mvCur += 30;
-    if (down & KEY_L) mvCur -= 30;
     if (down & KEY_Y) {
         int n = mvCount(), c = mvNameAt(mvCur)[0];
         int k = mvCur + 1;
@@ -4021,7 +4043,7 @@ static void drawCryBottom(void) {
     TC(160, 130, 0.42f, cText, "Auto-play in Pokedex: %s", cryOn ? "ON" : "OFF");
     TC(160, 150, 0.42f, cText, "Volume: %d / 10", cryVol);
     TC(160, 184, 0.34f, cDim, "A: play again   X: auto-play on/off   Y: volume");
-    TC(160, 200, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   L/R: 30   B: back");
+    TC(160, 200, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   B: back");
 }
 static void cryInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
@@ -4030,8 +4052,6 @@ static void cryInput(u32 down, u32 rep) {
     if (rep & KEY_UP) crCur--;
     if (rep & KEY_RIGHT) crCur += 10;
     if (rep & KEY_LEFT) crCur -= 10;
-    if (down & KEY_R) crCur += 30;
-    if (down & KEY_L) crCur -= 30;
     crFix();
     if (down & KEY_X) { cryOn = !cryOn; crySaveCfg(); }
     if (down & KEY_Y) { cryVol = (cryVol + 1) % 11; crySaveCfg(); cryLast = 0; cryWant = crCur; }
@@ -4184,17 +4204,15 @@ static void drawMusBottom(void) {
         C2D_DrawRectSolid(x, 202, Z_ROW, 77, 18, cPanel);
         TC(x + 38.5f, 204, 0.4f, b == 3 && musAuto ? cGold : cText, "%s", b == 3 ? (musAuto ? "Auto ON" : "Auto off") : bn[b]);
     }
-    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto  SELECT menu song  L/R group");
+    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto  SELECT menu song  Left/Right group");
 }
 static void musInput(u32 down, u32 rep) {
     if (down & KEY_B) { musCloseScreen(); tlSub = 0; return; }
     if (!musOk) return;
     if (rep & KEY_DOWN) musSel = nMusList ? (musSel + 1) % nMusList : 0;
     if (rep & KEY_UP)   musSel = nMusList ? (musSel + nMusList - 1) % nMusList : 0;
-    if (rep & KEY_RIGHT) { musSel += 8; if (musSel >= nMusList) musSel = nMusList - 1; }
-    if (rep & KEY_LEFT)  { musSel -= 8; if (musSel < 0) musSel = 0; }
-    if (down & KEY_R) { musCat = (musCat + 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
-    if (down & KEY_L) { musCat = (musCat + MUS_NCAT - 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
+    if (down & KEY_RIGHT) { musCat = (musCat + 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
+    if (down & KEY_LEFT) { musCat = (musCat + MUS_NCAT - 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
     if (down & KEY_SELECT && nMusList) {
         int id = musList[musSel];
         if (menuSong == id) { menuSong = -1; snprintf(musMsg, sizeof musMsg, "Menu music off"); }
@@ -4291,8 +4309,6 @@ static void tmInput(u32 down, u32 rep) {
     if (rep & KEY_UP) tmCur--;
     if (rep & KEY_RIGHT) tmCur += 10;
     if (rep & KEY_LEFT) tmCur -= 10;
-    if (down & KEY_R) tmCur += 8;
-    if (down & KEY_L) tmCur -= 8;
     tmFix();
     if (down & KEY_A) {
         if (!mpLoad()) { statusMsg = ioMsg; return; }
@@ -4363,12 +4379,12 @@ static void drawCtBottom(void) {
         TF(10, y, 0.4f, 150, cText, "%s", itemNames[b->id]);
         TRF(310, y, 0.38f, 150, cGold, "%d  (smooth %d)", b->fl[ctFi[ctCur]], b->sm);
     }
-    TC(160, 224, 0.3f, cDim, "L/R: condition   Up/Down: scroll   B: back");
+    TC(160, 224, 0.3f, cDim, "Left/Right: condition   Up/Down: scroll   B: back");
 }
 static void ctInput(u32 down, u32 rep) {
     if (down & KEY_B) { tlSub = 0; return; }
-    if (down & (KEY_R | KEY_RIGHT)) { ctCur = (ctCur + 1) % 5; ctBuild(); }
-    if (down & (KEY_L | KEY_LEFT)) { ctCur = (ctCur + 4) % 5; ctBuild(); }
+    if (down & KEY_RIGHT) { ctCur = (ctCur + 1) % 5; ctBuild(); }
+    if (down & KEY_LEFT) { ctCur = (ctCur + 4) % 5; ctBuild(); }
     if ((rep & KEY_DOWN) && ctScr + 8 < ctN) ctScr++;
     if ((rep & KEY_UP) && ctScr > 0) ctScr--;
     if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < 5) { ctCur = c; ctBuild(); } } }
@@ -4466,7 +4482,7 @@ static void drawToolsBottom(void) {
     TF(14, 142, 0.42f, 292, cCyan, "Flavors: %s", any ? fl : "none");
     TF(14, 162, 0.42f, 292, cText, "Smoothness %d (for Poffins)", b->sm);
     TC(160, 190, 0.34f, cDim, "Plant and water berries daily; a tree gives 2 to 5 berries.");
-    TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   L/R: jump 8   B: back");
+    TC(160, 206, 0.34f, cDim, "Y: sort by item number / hours   Left/Right: jump 8   B: back");
 }
 static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 0) {
@@ -4494,8 +4510,8 @@ static void toolsInput0(u32 down, u32 rep) {
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
     if (rep & KEY_UP) brCur--;
-    if (down & KEY_R) brCur += 8;
-    if (down & KEY_L) brCur -= 8;
+    if (rep & KEY_RIGHT) brCur += 8;
+    if (rep & KEY_LEFT) brCur -= 8;
     if (brCur < 0) brCur = 0;
     if (brCur >= NBERRY) brCur = NBERRY - 1;
     if (brCur < brScr) brScr = brCur;
@@ -4696,8 +4712,6 @@ static void saveInput(u32 down) {
     if (down & KEY_A) saveAct(0);
     if (down & KEY_X) saveAct(1);
     if (down & KEY_Y) saveAct(2);
-    if (down & KEY_L) saveAct(3);
-    if (down & KEY_R) saveAct(4);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
         for (int r = 0; r != 5; r++) if (t.py >= 30 + r * 31 && t.py < 58 + r * 31) saveAct(r);
