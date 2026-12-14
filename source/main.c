@@ -2892,6 +2892,7 @@ static void mpFix(void) {
     if (mpScr < 0) mpScr = 0;
 }
 static int mpZoom = 1;
+static float mpPanX = 0, mpPanZ = 0;     /* circle pad pan of the in-game map, in tiles from the selected point */
 static void mpEnter(int map) { mpZoom = 1; mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
 static int wrLoad(void);
 static int mpWorld = 0, mpWorldBack = 0;
@@ -3118,6 +3119,31 @@ static void wrText(float x, float y, float w, float sz, u32 col, const char *t, 
         ln++;
     }
 }
+static void wrWild(const char *place, char *o, size_t n) {
+    o[0] = 0;
+    char key[56]; int kn = 0;
+    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') key[kn++] = c; }
+    key[kn] = 0;
+    if (!kn) return;
+    for (int li = 0; li != NUM_MAPLOC; li++) {
+        char k2[56]; int k2n = 0;
+        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') k2[k2n++] = c; }
+        k2[k2n] = 0;
+        if (strcmp(k2, key) != 0 && !(k2n > 5 && strstr(key, k2)) && !(kn > 5 && strstr(k2, key))) continue;
+        static unsigned char seen[NSPEC + 2];
+        memset(seen, 0, sizeof seen);
+        int cnt = 0, shown = 0; size_t len = 0;
+        for (int i = mapLoc[li].first; i < (int)mapLoc[li].first + mapLoc[li].n && i < NUM_MAPENC; i++) {
+            int sp = mapEnc[i].sp, v = mapEnc[i].vt & VALL;
+            if (sp < 1 || sp > NSPEC || seen[sp]) continue;
+            if (dxMyVer && v && !(v & (1 << (dxMyVer - 1)))) continue;
+            seen[sp] = 1; cnt++;
+            if (shown < 8) { len += (size_t)snprintf(o + len, n - len, "%s%s", shown ? ", " : "", speciesNames[sp - 1]); shown++; }
+        }
+        if (cnt > shown && len < n - 14) snprintf(o + len, n - len, " and %d more", cnt - shown);
+        return;
+    }
+}
 static void drawWorldTop(void) {
     T(8, 1, 0.7f, cText, "MAP DATA");
     TR(392, 6, 0.4f, cDim, "TOWN MAP");
@@ -3127,7 +3153,8 @@ static void drawWorldTop(void) {
     const char *nm = wrNameG[c] < wrNStr ? (const char *)wrStr[wrNameG[c]] + 2 : "";
     size_t nl = wrNameG[c] < wrNStr ? rd16(wrStr[wrNameG[c]]) : 0; if (nl > 55) nl = 55; memcpy(a, nm, nl); a[nl] = 0;
     TF(10, 34, 0.7f, 380, cGold, "%s", a);
-    if (wrDescG[c] < wrNStr) { char d[260]; size_t dl = rd16(wrStr[wrDescG[c]]); if (dl > 259) dl = 259; memcpy(d, (const char *)wrStr[wrDescG[c]] + 2, dl); d[dl] = 0; wrText(12, 76, 376, 0.45f, cText, d, 5); }
+    if (wrDescG[c] < wrNStr) { char d[260]; size_t dl = rd16(wrStr[wrDescG[c]]); if (dl > 259) dl = 259; memcpy(d, (const char *)wrStr[wrDescG[c]] + 2, dl); d[dl] = 0; wrText(12, 74, 376, 0.45f, cText, d, 3); }
+    { char wl[200]; wrWild(a, wl, sizeof wl); if (wl[0]) { T(12, 132, 0.4f, cGold, "Wild Pokemon"); wrText(12, 148, 376, 0.4f, cText, wl, 2); } else T(12, 132, 0.4f, cDim, "No wild Pokemon recorded here"); }
     if (wrSel < 0x8000) {
         const unsigned char *m = mpMapP[wrSel];
         TF(12, 170, 0.45f, 376, cDim, "Trainers %d   Items %d   Hidden items %d   Doors %d", m[5], m[6], m[7], m[8]);
@@ -3238,6 +3265,12 @@ static void mpPlot(float cx, float cy, float mw, float mh, float ly) {
     if (vh < 1) { vh = 1; }
     int fx = x0 + w / 2, fz = z0 + h / 2;
     if (mpCur < nmr && (mr[mpCur].x || mr[mpCur].z)) { fx = mr[mpCur].x; fz = mr[mpCur].z; }
+    { int bx = fx, bz = fz; fx += (int)mpPanX; fz += (int)mpPanZ;
+      if (fx < x0) { fx = x0; }
+      if (fx > x1) { fx = x1; }
+      if (fz < z0) { fz = z0; }
+      if (fz > z1) { fz = z1; }
+      mpPanX = (float)(fx - bx) + (mpPanX - (float)(int)mpPanX); mpPanZ = (float)(fz - bz) + (mpPanZ - (float)(int)mpPanZ); }
     int vx0 = fx - vw / 2, vz0 = fz - vh / 2;
     if (vx0 + vw > x1 + 1) { vx0 = x1 + 1 - vw; }
     if (vx0 < x0) { vx0 = x0; }
@@ -5028,7 +5061,13 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         { static int lastTh = -9; int k = themeEff(); if (k != lastTh) { lastTh = k; initColors(); } }
         { circlePosition cp; hidCircleRead(&cp); static int cpT = 0; cpT++;
-          if (cp.dy > 40 || cp.dy < -40 || cp.dx > 40 || cp.dx < -40) {
+          static int lastMpCur = -9, lastMpMap = -9;
+          if (mpCur != lastMpCur || mpMap != lastMpMap) { lastMpCur = mpCur; lastMpMap = mpMap; mpPanX = mpPanZ = 0; }
+          if (mpOpen && !homeOpen && mpMap >= 0 && !mpFind) {
+              if (cp.dx > 15 || cp.dx < -15) mpPanX += (float)cp.dx / 156.0f * 0.8f;
+              if (cp.dy > 15 || cp.dy < -15) mpPanZ -= (float)cp.dy / 156.0f * 0.8f;
+          } else if (mpOpen && !homeOpen && !(mpMap < 0 && mpWorld)) { cpT = 0; }
+          else if (cp.dy > 40 || cp.dy < -40 || cp.dx > 40 || cp.dx < -40) {
               if (cpT % 6 == 1) { if (cp.dy > 40) rep |= KEY_UP; if (cp.dy < -40) rep |= KEY_DOWN; if (cp.dx > 40) rep |= KEY_RIGHT; if (cp.dx < -40) rep |= KEY_LEFT; }
           } else cpT = 0; }
         if (toastT > 0) toastT--;
