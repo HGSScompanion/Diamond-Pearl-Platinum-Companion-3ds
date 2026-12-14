@@ -2952,45 +2952,53 @@ static void mpImgDraw(float ox, float oy, float sc) {
     C2D_Image img = { &mpImgTex, &sub };
     C2D_DrawImageAt(img, ox, oy, Z_ROW + 0.05f, NULL, sc / (float)mpImgS, sc / (float)mpImgS);
 }
-/* ---- World view: the whole Sinnoh overworld, zoomed out; pick a section on the bottom screen ---- */
-static C3D_Tex wrTex; static int wrOk = 0, wrTried = 0, wrW = 0, wrH = 0, wrGW = 0, wrGH = 0, wrX0 = 0, wrY0 = 0;
-static unsigned short *wrGrid = NULL;
+/* ---- Town Map view: the game's simplified Sinnoh map; pick a place, A opens its in-game map ---- */
+static C3D_Tex wrTex; static int wrOk = 0, wrTried = 0, wrW = 0, wrH = 0, wrGW = 0, wrGH = 0, wrOX = 0, wrOY = 0;
+static unsigned char *wrBuf = NULL;
+static const unsigned char *wrStr[400];
+static int wrNStr = 0;
+static unsigned short *wrSecG = NULL, *wrNameG = NULL, *wrDescG = NULL;
 static int wrSel = -1, wrN = 0;
-#define WR_MAXS 160
-static short wrSecMap[WR_MAXS]; static int wrSecX[WR_MAXS], wrSecY[WR_MAXS];
+#define WR_MAXS 220
+static unsigned short wrSecMap[WR_MAXS]; static int wrSecX[WR_MAXS], wrSecY[WR_MAXS];
 static int wrLoad(void) {
     if (wrOk) return 1;
     if (wrTried) return 0;
     wrTried = 1;
-    FILE *f = fopen("romfs:/world.bin", "rb");
+    FILE *f = fopen("romfs:/tmap.bin", "rb");
     if (!f) return 0;
-    u8 hd[16];
-    if (fread(hd, 1, 16, f) != 16 || memcmp(hd, "WRL1", 4)) { fclose(f); return 0; }
-    wrW = rd16(hd + 4); wrH = rd16(hd + 6); wrGW = rd16(hd + 8); wrGH = rd16(hd + 10); wrX0 = rd16(hd + 12); wrY0 = rd16(hd + 14);
-    if (wrW < 32 || wrW > 1024 || wrH < 32 || wrH > 1024 || wrGW < 1 || wrGH < 1 || wrGW * wrGH > 4000) { fclose(f); return 0; }
-    wrGrid = (unsigned short *)malloc((size_t)wrGW * wrGH * 2);
-    if (!wrGrid) { fclose(f); return 0; }
-    for (int i = 0; i != wrGW * wrGH; i++) { u8 b[2]; if (fread(b, 1, 2, f) != 2) { free(wrGrid); wrGrid = NULL; fclose(f); return 0; } wrGrid[i] = (unsigned short)rd16(b); }
-    if (!C3D_TexInit(&wrTex, 1024, 1024, GPU_RGB565)) { free(wrGrid); wrGrid = NULL; fclose(f); return 0; }
-    u16 *dst = (u16 *)wrTex.data;
-    memset(dst, 0, 1024u * 1024u * 2u);
-    u8 row[2048];
-    for (int y = 0; y != wrH; y++) {
-        if (fread(row, 1, (size_t)wrW * 2, f) != (size_t)wrW * 2) break;
-        for (int x = 0; x != wrW; x++) {
-            int m = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
-            dst[((y >> 3) * 128 + (x >> 3)) * 64 + m] = (u16)(row[2 * x] | (row[2 * x + 1] << 8));
-        }
-    }
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n < 100) { fclose(f); return 0; }
+    wrBuf = (unsigned char *)malloc((size_t)n);
+    if (!wrBuf || fread(wrBuf, 1, (size_t)n, f) != (size_t)n || memcmp(wrBuf, "TMP1", 4)) { fclose(f); free(wrBuf); wrBuf = NULL; return 0; }
     fclose(f);
-    GSPGPU_FlushDataCache(dst, 1024u * 1024u * 2u);
+    const unsigned char *h = wrBuf + 4;
+    wrW = rd16(h); wrH = rd16(h + 2); wrGW = rd16(h + 4); wrGH = rd16(h + 6); wrOX = rd16(h + 12); wrOY = rd16(h + 14);
+    if (wrW < 32 || wrW > 512 || wrH < 32 || wrH > 512 || wrGW < 1 || wrGH < 1 || wrGW * wrGH > 2000) { free(wrBuf); wrBuf = NULL; return 0; }
+    wrNStr = rd16(wrBuf + 20);
+    const unsigned char *p = wrBuf + 22;
+    for (int i = 0; i != wrNStr && i != 400; i++) { wrStr[i] = p; p += 2 + rd16(p); }
+    int cells = wrGW * wrGH;
+    wrSecG = (unsigned short *)malloc((size_t)cells * 6); wrNameG = wrSecG + cells; wrDescG = wrNameG + cells;
+    if (!wrSecG || (size_t)(p - wrBuf) + (size_t)cells * 6 + (size_t)wrW * wrH * 2 > (size_t)n) { free(wrBuf); free(wrSecG); wrBuf = NULL; wrSecG = NULL; return 0; }
+    for (int i = 0; i != cells * 3; i++) wrSecG[i] = (unsigned short)rd16(p + 2 * i);
+    p += cells * 6;
+    if (!C3D_TexInit(&wrTex, 512, 512, GPU_RGB565)) { free(wrBuf); free(wrSecG); wrBuf = NULL; wrSecG = NULL; return 0; }
+    u16 *dst = (u16 *)wrTex.data;
+    memset(dst, 0, 512u * 512u * 2u);
+    for (int y = 0; y != wrH; y++) for (int x = 0; x != wrW; x++) {
+        int m = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+        const unsigned char *q = p + 2 * (y * wrW + x);
+        dst[((y >> 3) * 64 + (x >> 3)) * 64 + m] = (u16)(q[0] | (q[1] << 8));
+    }
+    GSPGPU_FlushDataCache(dst, 512u * 512u * 2u);
     C3D_TexSetFilter(&wrTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&wrTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     int cnt[WR_MAXS]; wrN = 0;
-    for (int i = 0; i != wrGW * wrGH; i++) {
-        int m = wrGrid[i]; if (m == 0xFFFF) continue;
+    for (int i = 0; i != cells; i++) {
+        int m = wrSecG[i]; if (m == 0xFFFF) continue;
         int k = 0; while (k != wrN && wrSecMap[k] != m) k++;
-        if (k == wrN) { if (wrN == WR_MAXS) continue; wrSecMap[k] = (short)m; wrSecX[k] = wrSecY[k] = cnt[k] = 0; wrN++; }
+        if (k == wrN) { if (wrN == WR_MAXS) continue; wrSecMap[k] = (unsigned short)m; wrSecX[k] = wrSecY[k] = cnt[k] = 0; wrN++; }
         wrSecX[k] += (i % wrGW) * 16 + 8; wrSecY[k] += (i / wrGW) * 16 + 8; cnt[k]++;
     }
     for (int k = 0; k != wrN; k++) { wrSecX[k] /= cnt[k]; wrSecY[k] /= cnt[k]; }
@@ -2998,7 +3006,8 @@ static int wrLoad(void) {
     wrOk = 1;
     return 1;
 }
-static int wrSecOf(int map) { for (int k = 0; k != wrN; k++) if (wrSecMap[k] == map) return k; return 0; }
+static int wrSecOf(int sec) { for (int k = 0; k != wrN; k++) if (wrSecMap[k] == sec) return k; return 0; }
+static int wrCellOf(int sec) { for (int i = 0; i != wrGW * wrGH; i++) if (wrSecG[i] == sec) return i; return -1; }
 static void wrMove(int dx, int dy) {
     int c = wrSecOf(wrSel), best = -1, bs = 1 << 30;
     for (int k = 0; k != wrN; k++) {
@@ -3013,7 +3022,6 @@ static void wrMove(int dx, int dy) {
 }
 static void wrStep(int dir) {
     int c = wrSecOf(wrSel), best = c, bk = 1 << 30;
-    /* next / previous section in reading order (top to bottom, left to right) */
     int ck = wrSecY[c] * 4096 + wrSecX[c];
     for (int k = 0; k != wrN; k++) {
         int kk = wrSecY[k] * 4096 + wrSecX[k];
@@ -3023,44 +3031,58 @@ static void wrStep(int dir) {
     if (best == c) { int e = 0; for (int k = 0; k != wrN; k++) { int kk = wrSecY[k] * 4096 + wrSecX[k], ek = wrSecY[e] * 4096 + wrSecX[e]; if (dir > 0 ? kk < ek : kk > ek) e = k; } best = e; }
     wrSel = wrSecMap[best];
 }
+static void wrText(float x, float y, float w, float sz, u32 col, const char *t, int maxLines) {
+    char line[80]; int n = 0, ln = 0; const char *p = t;
+    while (*p && ln < maxLines) {
+        int len = 0, last = -1;
+        while (p[len] && len < 56) { if (p[len] == ' ') last = len; len++; }
+        if (p[len] && last > 0) len = last;
+        n = len < 79 ? len : 79; memcpy(line, p, (size_t)n); line[n] = 0;
+        TF(x, y + ln * (sz * 40.0f), sz, w, col, "%s", line);
+        p += len; while (*p == ' ') p++;
+        ln++;
+    }
+}
 static void drawWorldTop(void) {
-    char a[56], b[56];
     T(8, 1, 0.7f, cText, "MAP DATA");
-    TR(392, 6, 0.4f, cDim, "%d places", wrN);
-    if (wrSel < 0) return;
-    const unsigned char *m = mpMapP[wrSel];
-    TF(8, 30, 0.55f, 300, cGold, "%s", mpS(rd16(m), a, sizeof a));
-    mpS(rd16(m + 2), b, sizeof b);
-    TRF(392, 34, 0.4f, 150, cDim, "T%d  I%d  H%d  D%d", m[5], m[6], m[7], m[8]);
-    int sm = mpMap, sn = nmr, sp = mpPer;
-    mpMap = wrSel; nmr = 0; mpPer = -1;
-    mpPlot(200, 134, 388, 150, 224);
-    mpMap = sm; nmr = sn; mpPer = sp;
+    TR(392, 6, 0.4f, cDim, "TOWN MAP");
+    int c = wrSel >= 0 ? wrCellOf(wrSel) : -1;
+    if (c < 0) return;
+    char a[56];
+    const char *nm = wrNameG[c] < wrNStr ? (const char *)wrStr[wrNameG[c]] + 2 : "";
+    size_t nl = wrNameG[c] < wrNStr ? rd16(wrStr[wrNameG[c]]) : 0; if (nl > 55) nl = 55; memcpy(a, nm, nl); a[nl] = 0;
+    TF(10, 34, 0.7f, 380, cGold, "%s", a);
+    if (wrDescG[c] < wrNStr) { char d[260]; size_t dl = rd16(wrStr[wrDescG[c]]); if (dl > 259) dl = 259; memcpy(d, (const char *)wrStr[wrDescG[c]] + 2, dl); d[dl] = 0; wrText(12, 76, 376, 0.45f, cText, d, 5); }
+    if (wrSel < 0x8000) {
+        const unsigned char *m = mpMapP[wrSel];
+        TF(12, 170, 0.45f, 376, cDim, "Trainers %d   Items %d   Hidden items %d   Doors %d", m[5], m[6], m[7], m[8]);
+        TC(200, 200, 0.4f, cGC, "A: see the in-game map, with trainers, items and doors");
+    } else TC(200, 200, 0.38f, cDim, "No in-game map data for this place");
 }
 static void drawWorldBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, "SINNOH");
-    float sc = 320.0f / (float)wrW; if (206.0f / (float)wrH < sc) sc = 206.0f / (float)wrH;
+    TC(160, 3, 0.5f, cText, "TOWN MAP");
+    float sc = 320.0f / (float)wrW; if (186.0f / (float)wrH < sc) sc = 186.0f / (float)wrH;
     float ox = (320.0f - wrW * sc) / 2, oy = 26.0f;
     Tex3DS_SubTexture sub;
     sub.width = (u16)wrW; sub.height = (u16)wrH;
-    sub.left = 0.0f; sub.right = (float)wrW / 1024.0f; sub.top = 1.0f; sub.bottom = 1.0f - (float)wrH / 1024.0f;
+    sub.left = 0.0f; sub.right = (float)wrW / 512.0f; sub.top = 1.0f; sub.bottom = 1.0f - (float)wrH / 512.0f;
     C2D_Image img = { &wrTex, &sub };
     C2D_DrawImageAt(img, ox, oy, Z_ROW - 0.05f, NULL, sc, sc);
-    float cs = 32.0f * sc;
-    u32 fill = C2D_Color32(255, 210, 60, 120);
+    float cs = 16.0f * sc;
+    u32 fill = C2D_Color32(255, 255, 255, 110);
     for (int i = 0; i != wrGW * wrGH; i++) {
-        if (wrGrid[i] != wrSel) continue;
-        float x = ox + (float)(i % wrGW) * cs, y = oy + (float)(i / wrGW) * cs;
+        if (wrSecG[i] != wrSel) continue;
+        float x = ox + (wrOX + (float)(i % wrGW) * 16) * sc, y = oy + (wrOY + (float)(i / wrGW) * 16) * sc;
         C2D_DrawRectSolid(x, y, Z_ROW, cs, cs, fill);
-        C2D_DrawRectSolid(x, y, Z_ROW + 0.01f, cs, 1, cText);
-        C2D_DrawRectSolid(x, y + cs - 1, Z_ROW + 0.01f, cs, 1, cText);
-        C2D_DrawRectSolid(x, y, Z_ROW + 0.01f, 1, cs, cText);
-        C2D_DrawRectSolid(x + cs - 1, y, Z_ROW + 0.01f, 1, cs, cText);
+        C2D_DrawRectSolid(x, y, Z_ROW + 0.01f, cs, 1, cRed);
+        C2D_DrawRectSolid(x, y + cs - 1, Z_ROW + 0.01f, cs, 1, cRed);
+        C2D_DrawRectSolid(x, y, Z_ROW + 0.01f, 1, cs, cRed);
+        C2D_DrawRectSolid(x + cs - 1, y, Z_ROW + 0.01f, 1, cs, cRed);
     }
-    char a[56];
-    if (wrSel >= 0) TF(6, 214, 0.42f, 308, cText, "%s", mpS(rd16(mpMapP[wrSel]), a, sizeof a));
-    TF(4, 227, 0.3f, 312, cDim, "D-pad: place  L/R: next  A: open  Y: list  X: find item  B: back");
+    int c = wrSel >= 0 ? wrCellOf(wrSel) : -1;
+    if (c >= 0 && wrNameG[c] < wrNStr) { char a[56]; size_t nl = rd16(wrStr[wrNameG[c]]); if (nl > 55) nl = 55; memcpy(a, (const char *)wrStr[wrNameG[c]] + 2, nl); a[nl] = 0; TF(6, 214, 0.42f, 308, cText, "%s", a); }
+    TF(4, 227, 0.3f, 312, cDim, "D-pad: place  L/R: next  A: in-game map  Y: list  X: find item  B: back");
 }
 static void wrInput(u32 down, u32 rep) {
     if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
@@ -3075,12 +3097,13 @@ static void wrInput(u32 down, u32 rep) {
     int open = down & KEY_A;
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        float sc = 320.0f / (float)wrW; if (206.0f / (float)wrH < sc) sc = 206.0f / (float)wrH;
-        float ox = (320.0f - wrW * sc) / 2, oy = 26.0f, cs = 32.0f * sc;
-        int cx = (int)(((float)t.px - ox) / cs), cy = (int)(((float)t.py - oy) / cs);
-        if (cx >= 0 && cy >= 0 && cx < wrGW && cy < wrGH && wrGrid[cy * wrGW + cx] != 0xFFFF) { if (wrGrid[cy * wrGW + cx] == wrSel) open = 1; else wrSel = wrGrid[cy * wrGW + cx]; }
+        float sc = 320.0f / (float)wrW; if (186.0f / (float)wrH < sc) sc = 186.0f / (float)wrH;
+        float ox = (320.0f - wrW * sc) / 2, oy = 26.0f, cs = 16.0f * sc;
+        int cx = (int)(((float)t.px - ox) / sc - wrOX) / 16, cy = (int)(((float)t.py - oy) / sc - wrOY) / 16;
+        if (cx >= 0 && cy >= 0 && cx < wrGW && cy < wrGH && wrSecG[cy * wrGW + cx] != 0xFFFF) { if (wrSecG[cy * wrGW + cx] == wrSel) open = 1; else wrSel = wrSecG[cy * wrGW + cx]; }
+        (void)cs;
     }
-    if (open && wrSel >= 0) { mpWorldBack = 1; mpHistN = 0; mpEnter(wrSel); }
+    if (open && wrSel >= 0 && wrSel < 0x8000) { mpWorldBack = 1; mpHistN = 0; mpEnter(wrSel); }
 }
 static void drawMapTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -3170,7 +3193,7 @@ static void drawMapBottom(void) {
         mpImgFree();
         TC(160, 60, 0.4f, cDim, "Up/Down: pick a map   L/R: jump 10");
         TC(160, 82, 0.4f, cDim, "A: open   Y: outdoors / all   X: find item");
-        TC(160, 126, 0.4f, cDim, "SELECT: world map");
+        TC(160, 126, 0.4f, cDim, "SELECT: Town Map");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "T trainers  I items  H hidden items  D doors");
         TC(160, 170, 0.34f, cDim, "Platinum map data; trainer teams follow the picture set (Pictures, in Settings and backup).");
@@ -3210,7 +3233,7 @@ static void mapInput(u32 down, u32 rep) {
     if (mpMap < 0 && mpWorld) { wrInput(down, rep); return; }
     if (mpMap < 0) {
         if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
-        if (down & KEY_SELECT) { if (wrLoad()) { mpWorld = 1; if (mpListN) wrSel = mpList[mpCur < mpListN ? mpCur : 0]; if (wrN && wrSecMap[wrSecOf(wrSel)] != wrSel) wrSel = wrSecMap[0]; } return; }
+        if (down & KEY_SELECT) { if (wrLoad()) { mpWorld = 1; if (mpListN) { int cand = mpList[mpCur < mpListN ? mpCur : 0]; if (wrN && wrSecMap[wrSecOf(cand)] == cand) wrSel = cand; } } return; }
         if (rep & KEY_DOWN) mpCur++;
         if (rep & KEY_UP) mpCur--;
         if (rep & KEY_RIGHT) mpCur += 10;
