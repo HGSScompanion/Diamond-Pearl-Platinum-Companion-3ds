@@ -477,7 +477,7 @@ static void ledFlash(void) {
 }
 #define DEX_FILE "romfs:/pokedex.bin"
 #define DEXSPR_FILE "romfs:/dexspr.bin"
-static int dxSel = 1, dxScr = 0, dxDetail = 0, dxPage = 0, dxPgScr = 0, dxSlot = 0, dxTexSlot = -1, dxTexOk = 0;
+enum { DX_LIST_ROWS = 8 }; static int dxSel = 1, dxScr = 0, dxDetail = 0, dxPage = 0, dxPgScr = 0, dxSlot = 0, dxTexSlot = -1, dxTexOk = 0;
 
 static u8 *dxBin = NULL;
 
@@ -1334,7 +1334,7 @@ static void dxListFix(void) {
     int pos = dxIdx(dxSel);
     if (!pos) { if (dxLN) { dxSel = dxList[0]; pos = 1; } else pos = 1; }
     if (pos < dxScr) dxScr = pos;
-    if (pos >= dxScr + 11) dxScr = pos - 10;
+    if (pos >= dxScr + DX_LIST_ROWS) dxScr = pos - DX_LIST_ROWS + 1;
     if (dxScr < 1) dxScr = 1;
 }
 
@@ -1904,27 +1904,27 @@ static void drawDexBottom(void) {
         if (dxFilt) TRF(316, 6, 0.38f, 150, cGold, "%s", dxFiltName[dxFilt]);
         if (!dxLN) TC(160, 100, 0.45f, cDim, "No Pokemon match this filter. Press Y.");
         for (int i = 0; i != 11; i++) {
-            int idx = dxScr + i;
+            int idx = dxScr + i; if (i >= DX_LIST_ROWS) break;
             if (idx < 1 || idx > dxLN) continue;
             int sp = dxList[idx - 1];
-            float y = 27.0f + (float)i * 18;
-            C2D_DrawRectSolid(2, y, Z_ROW, 316, 17, sp == dxSel ? cCursor : ((i & 1) ? cRow : cPanel));
+            float y = 27.0f + (float)i * 24;
+            C2D_DrawRectSolid(2, y, Z_ROW, 316, 23, sp == dxSel ? cCursor : ((i & 1) ? cRow : cPanel));
             const u8 *r = dxRec(sp);
             float nx = 8;
             if (dxSave) {
                 int c = dxCaught(sp), s = dxSeen(sp);
-                if (c) C2D_DrawRectSolid(9, y + 4, Z_MARK, 9, 9, cGC);
-                else if (s) { C2D_DrawRectSolid(9, y + 4, Z_MARK, 9, 9, cGold); C2D_DrawRectSolid(11, y + 6, Z_MARK + 0.01f, 5, 5, sp == dxSel ? cCursor : ((i & 1) ? cRow : cPanel)); }
-                else C2D_DrawRectSolid(12, y + 7, Z_MARK, 3, 3, cDim);
-                nx = 24;
+                if (c) C2D_DrawRectSolid(9, y + 6, Z_MARK, 11, 11, cGC);
+                else if (s) { C2D_DrawRectSolid(9, y + 6, Z_MARK, 11, 11, cGold); C2D_DrawRectSolid(11, y + 8, Z_MARK + 0.01f, 7, 7, sp == dxSel ? cCursor : ((i & 1) ? cRow : cPanel)); }
+                else C2D_DrawRectSolid(13, y + 10, Z_MARK, 3, 3, cDim);
+                nx = 26;
             }
-            TF(nx, y + 2, 0.4f, 190 - (nx - 8), sp == dxSel ? cText : (dxSave && !dxCaught(sp) ? cDim : cText), "#%03d  %s", dxNo(sp), dexNameOf(sp));
-            if (dxMark[sp]) TR(216, y + 2, 0.4f, cGold, "%s%s", (dxMark[sp] & 1) ? "*" : "", (dxMark[sp] & 2) ? "T" : "");
+            TF(nx, y + 2, 0.52f, 176 - (nx - 8), sp == dxSel ? cText : (dxSave && !dxCaught(sp) ? cDim : cText), "#%03d  %s", dxNo(sp), dexNameOf(sp));
+            if (dxMark[sp]) TR(202, y + 3, 0.46f, cGold, "%s%s", (dxMark[sp] & 1) ? "*" : "", (dxMark[sp] & 2) ? "T" : "");
             for (int t = 0; t != 2; t++) {
                 if (t && r[7] == r[6]) break;
                 int ty = r[6 + t] > 17 ? 9 : r[6 + t];
-                C2D_DrawRectSolid(222.0f + (float)t * 46, y + 2, Z_MARK, 42, 13, dxTypeCol(ty));
-                TC(243.0f + (float)t * 46, y + 2, 0.3f, RGB(255, 255, 255), "%.5s", dxTypeName[ty]);
+                C2D_DrawRectSolid(206.0f + (float)t * 56, y + 2, Z_MARK, 54, 19, dxTypeCol(ty));
+                tx(2, 233.0f + (float)t * 56, y + 4, 0.4f, 50, RGB(255, 255, 255), "%s", dxTypeName[ty]);
             }
         }
         TF(4, 226, 0.34f, 312, cDim, "A: details  X: dex  Y: filter  SELECT: menu  B: back");
@@ -2017,7 +2017,7 @@ static void dexInput(u32 down, u32 rep) {
             dxRebuildList();
             if (!dxIdx(dxSel) && dxLN) dxSel = dxList[0];
             dxScr = 1; dxListFix();
-            int p0 = dxIdx(dxSel); dxScr = p0 > 5 ? p0 - 5 : 1; dxListFix();
+            int p0 = dxIdx(dxSel); dxScr = p0 > DX_LIST_ROWS / 2 ? p0 - DX_LIST_ROWS / 2 : 1; dxListFix();
         }
         if (!dxLN) return;
         int prev = dxSel, pos = dxIdx(dxSel);
@@ -2033,7 +2033,7 @@ static void dexInput(u32 down, u32 rep) {
         dxSel = dxList[pos - 1];
         if (dxSel != prev) dxSlot = 0;
         if (pos < dxScr) dxScr = pos;
-        if (pos >= dxScr + 11) dxScr = pos - 10;
+        if (pos >= dxScr + DX_LIST_ROWS) dxScr = pos - DX_LIST_ROWS + 1;
         if (down & KEY_A) { dxDetail = 1; dxPage = 0; dxPgScr = 0; dxCur = 0; dxSecInit = 0; dxBuild(); }
         return;
     }

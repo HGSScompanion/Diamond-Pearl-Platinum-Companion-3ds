@@ -1,3 +1,6 @@
+Version 1.5.2
+- Pokedex list: 8 rows instead of 11, with bigger names and bigger type labels (full type names now), as in the HeartGold and SoulSilver app
+
 Version 1.5.1
 - Game save info: new STORY section first in the list, like the HeartGold and SoulSilver app: suggested next step, a link to the walkthrough at your chapter, progress per chapter and every step ticked or not (Y hides finished steps)
 - Game save info: section list spaced to fit ten rows
