@@ -184,7 +184,7 @@ cia: all
 	@makerom -f cia -o $(TARGET).cia -target t -elf $(TARGET).elf -rsf app.rsf -icon $(TARGET).smdh -banner $(BUILD)/banner.bnr -exefslogo -ver $(CIA_VER) -DAPP_VERSION_MAJOR=$(VERSION_MAJOR)
 	@sh tools/setver.sh $(TARGET).cia $(CIA_VER)
 	@echo built $(TARGET).cia version $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
-	@mkdir -p $(CURDIR)/../application && cp -f $(TARGET).cia $(CURDIR)/../application/ && echo "copied $(TARGET).cia to ../application"
+	@mkdir -p $(CURDIR)/.. && cp -f $(TARGET).cia $(CURDIR)/../ && echo "copied $(TARGET).cia to the 3dsapp folder"
 
 #---------------------------------------------------------------------------------
 # make release : builds the .3dsx and .cia, then creates (or updates) the GitHub
@@ -208,7 +208,7 @@ release: cia
 #---------------------------------------------------------------------------------
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
-	@mkdir -p $(CURDIR)/../application && cp -f $(TARGET).3dsx $(CURDIR)/../application/ && echo "copied $(TARGET).3dsx to ../application"
+	@mkdir -p $(CURDIR)/.. && cp -f $(TARGET).3dsx $(CURDIR)/../ && echo "copied $(TARGET).3dsx to the 3dsapp folder"
 
 $(BUILD):
 	@mkdir -p $@
