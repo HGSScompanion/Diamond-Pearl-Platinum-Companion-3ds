@@ -3148,9 +3148,9 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 2
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves" };
+#define TOOLS_N 3
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
@@ -3265,6 +3265,87 @@ static void dailyInput(u32 down, u32 rep) {
     dyBuild();
     if ((down & KEY_A) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
 }
+/* ---- Moves and abilities reference (romfs:/moves.bin, built from the Platinum move and ability data) ---- */
+static unsigned char *mvBin = NULL;
+static int mvNM = 0, mvNA = 0, mvTab = 0, mvCur = 1, mvScr = 0;
+static unsigned long mvPool = 0;
+static const char *const mvType[18] = { "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark", "???" };
+static const char *const mvClass[3] = { "Physical", "Special", "Status" };
+static int mvLoad(void) {
+    if (mvBin) return 1;
+    FILE *f = fopen("romfs:/moves.bin", "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char *b = (unsigned char *)malloc((size_t)n + 1);
+    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n || n < 16 || memcmp(b, "MVD1", 4) != 0) { fclose(f); free(b); return 0; }
+    fclose(f);
+    b[n] = 0;
+    mvNM = rd16(b + 4); mvNA = rd16(b + 6); mvPool = rd32(b + 8);
+    if (mvNM > NMOVE + 1 || mvNA > NABIL + 1 || 16 + 12UL * mvNM + 4UL * mvNA > mvPool || mvPool > (unsigned long)n) { free(b); return 0; }
+    mvBin = b;
+    return 1;
+}
+static int mvCount(void) { return mvTab == 0 ? mvNM - 1 : mvNA - 1; }
+static const char *mvPoolStr(unsigned long o) { return (const char *)mvBin + mvPool + o; }
+static const char *mvNameAt(int i) { return mvTab == 0 ? moveNames[i] : abilityNames[i]; }
+static void mvFix(void) {
+    int n = mvCount();
+    if (mvCur < 1) mvCur = 1;
+    if (mvCur > n) mvCur = n;
+    if (mvCur - 1 < mvScr) mvScr = mvCur - 1;
+    if (mvCur - 1 >= mvScr + 8) mvScr = mvCur - 8;
+    if (mvScr < 0) mvScr = 0;
+}
+static void drawMvTop(void) {
+    T(8, 1, 0.6f, cText, "%s", mvTab == 0 ? "MOVES" : "ABILITIES");
+    if (!mvBin) { TC(200, 110, 0.42f, cDim, "moves.bin is missing from this build."); return; }
+    TR(392, 6, 0.4f, cDim, "%d / %d", mvCur, mvCount());
+    for (int i = 0; i != 8 && mvScr + i < mvCount(); i++) {
+        int id = mvScr + i + 1; float y = 30.0f + i * 25;
+        if (id == mvCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        TF(10, y, 0.5f, 220, cText, "%s", mvNameAt(id));
+        if (mvTab == 0) {
+            const unsigned char *r = mvBin + 16 + 12 * id;
+            TRF(392, y, 0.4f, 160, cDim, "%s  %d PP", mvType[r[0] < 18 ? r[0] : 17], r[4]);
+        }
+    }
+}
+static void drawMvBottom(void) {
+    if (!mvBin) return;
+    TF(12, 30, 0.55f, 296, cGold, "%s", mvNameAt(mvCur));
+    if (mvTab == 0) {
+        const unsigned char *r = mvBin + 16 + 12 * mvCur;
+        char pw[16], ac[16];
+        if (r[2]) snprintf(pw, sizeof pw, "%d", r[2]); else snprintf(pw, sizeof pw, "--");
+        if (r[3]) snprintf(ac, sizeof ac, "%d", r[3]); else snprintf(ac, sizeof ac, "--");
+        TF(12, 56, 0.42f, 296, cCyan, "%s   %s", mvType[r[0] < 18 ? r[0] : 17], mvClass[r[1] < 3 ? r[1] : 2]);
+        TF(12, 76, 0.42f, 296, cText, "Power %s   Accuracy %s   PP %d", pw, ac, r[4]);
+        if ((signed char)r[5]) TF(12, 94, 0.4f, 296, cText, "Priority %+d", (int)(signed char)r[5]);
+        wtWrap(12, 114, 296, 0.4f, cText, mvPoolStr(rd32(r + 8)));
+    } else {
+        wtWrap(12, 60, 296, 0.44f, cText, mvPoolStr(rd32(mvBin + 16 + 12UL * mvNM + 4 * mvCur)));
+    }
+    TC(160, 190, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   Y: next letter");
+    TC(160, 206, 0.34f, cDim, "X: moves / abilities   B: back");
+}
+static void mvInput(u32 down, u32 rep) {
+    if (down & KEY_B) { tlSub = 0; return; }
+    if (!mvBin) return;
+    if (down & KEY_X) { mvTab = !mvTab; mvCur = 1; mvScr = 0; }
+    if (rep & KEY_DOWN) mvCur++;
+    if (rep & KEY_UP) mvCur--;
+    if (rep & KEY_RIGHT) mvCur += 10;
+    if (rep & KEY_LEFT) mvCur -= 10;
+    if (down & KEY_R) mvCur += 30;
+    if (down & KEY_L) mvCur -= 30;
+    if (down & KEY_Y) {
+        int n = mvCount(), c = mvNameAt(mvCur)[0];
+        int k = mvCur + 1;
+        while (k <= n && mvNameAt(k)[0] == c) k++;
+        mvCur = k <= n ? k : 1;
+    }
+    mvFix();
+}
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -3281,6 +3362,7 @@ static void drawToolsTop(void) {
         return;
     }
     if (tlSub == 2) { drawDailyTop(); return; }
+    if (tlSub == 3) { drawMvTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -3292,8 +3374,9 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
+    if (tlSub == 3) { drawMvBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -3314,11 +3397,12 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
     if (tlSub == 2) { dailyInput(down, rep); return; }
+    if (tlSub == 3) { mvInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
