@@ -18,3 +18,5 @@ _to_delete/
 *.wav
 data/
 _to_delete/
+__pycache__/
+*.pyc

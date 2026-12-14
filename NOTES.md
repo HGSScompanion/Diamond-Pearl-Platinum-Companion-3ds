@@ -1,6 +1,16 @@
 # Diamond, Pearl and Platinum Companion - notes
 
-Folder: `3dsapp/dppt`. ROMs are read from `../shared/roms` and never uploaded (see .gitignore).
+Folder: `3dsapp/dppt`. ROMs are read from `../shared/roms` and never uploaded (see .gitignore). The older entries below are the development log; this block is the current state.
+
+## Current state (1.5.1)
+- Looks and behaves like the HGSS app on purpose: same HOME, Settings order, Companion tools menu, hint wording, dark theme per game. Only game-specific differences are allowed.
+- Shared Pokedex engine: sliced from the HGSS app by `shared/tools/pipeline.sh` (macros in `source/gen.h`, names in `source/names.h`, regional dex lists in `source/regdex.h`, this app's own code in `gdppt/main_part.c` plus `subs.txt` single-line substitutions). Edits to the shared engine must be made in both places.
+- Game save info sections: Story, Trainer, Pokedex, Party, Boxes, Bag, EV and IV, Records, Mailbox, Hall of Fame. Verified on a real Platinum save: trainer 0x68, party 0xA0, Pokedex 0x1328, bag 0x630, records 0x61B0, mailbox 0x4E80, flags 0xFEC, Hall of Fame 0x20000. Diamond and Pearl offsets are unverified (no real save).
+- Companion tools (two-level menu): Progress dashboard, Daily and weekly events, TMs and HMs, Natures, Berries, Contests and Poffins, Gifts and events, Move tutors, Pokemon cries, Music explorer.
+- Version rule: `source/version.h`; micro max 15, then minor (the Makefile errors otherwise). Add a CHANGELOG.txt entry for every change.
+- Open: Diamond/Pearl save offsets; Frontier and Battle Tower shops, TM sources and Diamond/Pearl map data are not covered.
+
+## Development log
 
 ## Status (v1.0.0, phase 1)
 - Standalone Pokedex for all 493 Pokemon: stats, types, abilities, level-up/egg/TM/HM moves, breeding, evolution, sprites (front/back/shiny/forms), WHERE page.
