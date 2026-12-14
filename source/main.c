@@ -2609,13 +2609,13 @@ static void drawGameTop(void) {
             T(12, 148, 0.4f, cDim, "Data is from the last cartridge sync.");
         } else {
             T(12, 50, 0.5f, cText, "No save data yet.");
-            T(12, 72, 0.42f, cDim, "Put a cartridge in the slot, or use Save data,");
+            T(12, 72, 0.42f, cDim, "Put a cartridge in the slot, or use Settings and backup,");
             T(12, 86, 0.42f, cDim, "and turn on auto-import in Settings.");
         }
         return;
     }
     T(8, 1, 0.7f, cText, "%s", gDet ? "POKEMON" : gSecName[gSec]);
-    if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Save data first."); return; }
+    if (!svGen) { TC(200, 100, 0.45f, cDim, "No save loaded. Use Settings and backup first."); return; }
     for (int i = 0; i != 10 && gScr + i < ngr; i++) {
         const GRow *r = &gr[gScr + i];
         float y = 30.0f + i * 20;
@@ -3173,7 +3173,7 @@ static void drawMapBottom(void) {
         TC(160, 126, 0.4f, cDim, "SELECT: world map");
         TC(160, 104, 0.4f, cDim, "B: back");
         TC(160, 150, 0.34f, cDim, "T trainers  I items  H hidden items  D doors");
-        TC(160, 170, 0.34f, cDim, "Platinum map data; trainer teams follow the picture set (R on Save data).");
+        TC(160, 170, 0.34f, cDim, "Platinum map data; trainer teams follow the picture set (Pictures, in Settings and backup).");
         return;
     }
     if (mpBig) {
@@ -3411,6 +3411,7 @@ static void wtWrap(float x, float y, float w, float sc, u32 col, const char *t) 
         t += k; n -= k; while (n && *t == ' ') { t++; n--; }
     }
 }
+static int wtDet = 0;
 static void drawWalkTop(void) {
     C2D_TargetClear(topT, cBg);
     C2D_SceneBegin(topT); curScrW = 400;
@@ -3444,27 +3445,30 @@ static void drawWalkBottom(void) {
             wtWrap(12, 62, 296, 0.46f, cText, wStep[nx].t);
             wtWrap(12, 100, 296, 0.38f, cDim, wStep[nx].d);
         }
-        TC(160, 190, 0.34f, cDim, svGen ? "Badges tick themselves from your save." : "No save loaded: tick steps yourself with A.");
+        TC(160, 190, 0.34f, cDim, svGen ? "Badges tick themselves from your save." : "No save loaded: tick steps yourself with Y.");
         TC(160, 206, 0.34f, cDim, "A: open chapter   B: back");
         return;
     }
     int g = wChap[wtChap].first + wtCur;
     wtWrap(12, 34, 296, 0.46f, cGold, wStep[g].t);
-    wtWrap(12, 76, 296, 0.4f, cText, wStep[g].d);
-    TC(160, 190, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : wtFlagDone(g) ? "Ticked from your Platinum save." : "A: tick / untick this step (Platinum saves tick some steps themselves)");
+    if (wtDet) wtWrap(12, 76, 296, 0.4f, cText, wStep[g].d);
+    else TC(160, 120, 0.4f, cDim, wtDone(g) ? "[x] Done" : "[ ] Not done yet");
+    TC(160, 176, 0.34f, cDim, wStep[g].badge ? "Badge steps tick themselves from your save." : wtFlagDone(g) ? "Ticked from your Platinum save." : "Y: tick / untick this step (Platinum saves tick some steps themselves)");
+    TC(160, 192, 0.34f, cDim, wtDet ? "up/down: next step   Y: tick   B: back to the list" : "up/down: choose   A: details   Y: tick");
     TC(160, 206, 0.34f, cDim, "L/R: chapter   B: back");
 }
 static void walkInput(u32 down, u32 rep) {
-    if (down & KEY_B) { if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
+    if (down & KEY_B) { if (wtDet) wtDet = 0; else if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
     if (rep & KEY_DOWN) wtCur++;
     if (rep & KEY_UP) wtCur--;
-    if (down & KEY_R) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; } else wtCur += 8; }
-    if (down & KEY_L) { if (wtChap >= 0) { wtChap = (wtChap + W_NCHAP - 1) % W_NCHAP; wtCur = 0; wtScr = 0; } else wtCur -= 8; }
+    if (down & KEY_R) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur += 8; }
+    if (down & KEY_L) { if (wtChap >= 0) { wtChap = (wtChap + W_NCHAP - 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur -= 8; }
     wtFix();
     if (down & KEY_A) {
         if (wtChap < 0) { wtChap = wtCur; wtCur = 0; wtScr = 0; for (int i = 0; i != wChap[wtChap].n; i++) if (!wtDone(wChap[wtChap].first + i)) { wtCur = i; break; } wtFix(); }
-        else { int g = wChap[wtChap].first + wtCur; if (!wStep[g].badge && !wtFlagDone(g)) { wtMan[g] = !wtMan[g]; wtSave(); } }
+        else wtDet = 1;
     }
+    if ((down & KEY_Y) && wtChap >= 0) { int g = wChap[wtChap].first + wtCur; if (!wStep[g].badge && !wtFlagDone(g)) { wtMan[g] = !wtMan[g]; wtSave(); } }
 }
 
 /* Berry data from the Platinum item data: id, hours per stage, base yield, size (mm), firmness, drain, flavors (spicy dry sweet bitter sour), smoothness, Natural Gift type+power */
@@ -4226,7 +4230,7 @@ static void prBar(float y, const char *lb, int v, int mx, u32 col) {
 }
 static void drawPrTop(void) {
     T(8, 1, 0.6f, cText, "PROGRESS DASHBOARD");
-    if (!svGen) { TC(200, 100, 0.5f, cDim, "No game save loaded."); TC(200, 124, 0.38f, cDim, "Save data (or Settings) reads your cartridge."); return; }
+    if (!svGen) { TC(200, 100, 0.5f, cDim, "No game save loaded."); TC(200, 124, 0.38f, cDim, "Settings and backup reads your cartridge."); return; }
     char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm);
     TC(200, 40, 0.65f, cGold, "%s", nm);
     TC(200, 68, 0.45f, cText, "Play time %u:%02u:%02u   Trainer ID %05u", (unsigned)rd16(svGen + svTrOff + 0x22), svGen[svTrOff + 0x24], svGen[svTrOff + 0x25], (unsigned)rd16(svGen + svTrOff + 0x10));
@@ -4420,12 +4424,12 @@ static void toolsInput(u32 down, u32 rep) {
     toolsInput0(down, rep);
     if (tlHome && tlOpen && tlSub == 0) { tlHome = 0; tlOpen = 0; homeOpen = 1; }
 }
-#define HOME_ROWS 11
+#define HOME_ROWS 9
 #define HOME_Y0 26
 #define HOME_PITCH 34
 #define HOME_VIS 6
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Daily and weekly events", "Music explorer", "Game save info", "Companion tools", "Save data", "Settings and backup", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "every Pokemon: stats, moves, evolutions, where to find them", "trainers, items, hidden items and doors per map", "step by step through Sinnoh, with progress tracking", "what is on today and this week (tick them off)", "the game's own songs, jingles and sound effects", "trainer, party, boxes, bag, Hall of Fame, your Pokedex", "berries, moves, TMs, contests, item finder", "read your cartridge or a save file", "sound, import, export and backup", "what this app is and where its data comes from", "close the app" };
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Daily and weekly events", "Music explorer", "Game save tools", "Companion tools", "Settings and backup", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "every Pokemon: stats, moves, evolutions, where to find them", "the whole of Sinnoh, with trainers, items, hidden items and doors", "step by step through Sinnoh, with progress tracking", "what is on today and this week (tick them off)", "the game's own songs, jingles and sound effects", "trainer, party, boxes, bag, Hall of Fame, your Pokedex", "berries, Move Dex, TMs, contests, item finder", "sound, import, export and backup", "close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0, setOpen = 0, setCur = 0;
 #define MARK_CSV SAVE_DIR "/dexmarks.csv"
 static void marksExport(void) {
@@ -4491,14 +4495,12 @@ static void homeAct(int r) {
     switch (r) {
     case 0: dxToolsRet = 0; dxOpen = 1; homeOpen = 0; dxOpenScreen(); break;
     case 1: mpOpenIt(); if (mpOpen) homeOpen = 0; break;
-    case 2: wtLoad(); wtOpen = 1; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; break;
+    case 2: wtLoad(); wtOpen = 1; wtDet = 0; wtChap = -1; wtCur = wtScr = 0; homeOpen = 0; break;
     case 3: toolsOpenIt(); tlHome = 1; tlSub = 2; dyLoad(); homeOpen = 0; break;
     case 4: toolsOpenIt(); tlHome = 1; tlSub = 5; cryLoadCfg(); musOpenScreen(); homeOpen = 0; break;
     case 5: homeOpen = 0; gOpenInfo(); break;
     case 6: toolsOpenIt(); tlHome = 0; homeOpen = 0; break;
-    case 7: saveOpen = 1; homeOpen = 0; break;
-    case 8: setOpenIt(); homeOpen = 0; break;
-    case 9: aboutOpen = 1; homeOpen = 0; break;
+    case 7: setOpenIt(); homeOpen = 0; break;
     default: quitReq = 1; break;
     }
 }
@@ -4520,7 +4522,7 @@ static void drawHomeTop(void) {
         else TC(200, 152, 0.42f, cGold, "Every walkthrough step is done");
     } else {
         TC(200, 108, 0.4f, cDim, "Pokedex  -  stats  -  moves  -  where to find every Pokemon");
-        TC(200, 130, 0.36f, cDim, "No game save loaded: Save data, or turn on auto-import in Settings.");
+        TC(200, 130, 0.36f, cDim, "No game save loaded: use Settings and backup to read one.");
     }
     if (toastT > 0) {
         C2D_DrawRectSolid(40, 190, Z_ROW, 320, 40, cPanel);
@@ -4642,7 +4644,7 @@ static void drawFirstBottom(void) {
     C2D_DrawRectSolid(166, 142, Z_ROW, 142, 40, cPanel);
     TC(81, 153, 0.42f, cText, "A: Yes, import");
     TC(237, 153, 0.42f, cText, "B: No, I'll do it");
-    TC(160, 196, 0.34f, cDim, "You can change this any time under Save data.");
+    TC(160, 196, 0.34f, cDim, "You can change this any time in Settings and backup.");
 }
 static void firstAnswer(int yes) {
     autoSync = yes ? 1 : 0;
@@ -4794,6 +4796,10 @@ int main(void) {
         hidScanInput();
         u32 down = hidKeysDown();
         u32 rep  = repeatKeys(down, hidKeysHeld());
+        { circlePosition cp; hidCircleRead(&cp); static int cpT = 0; cpT++;
+          if (cp.dy > 40 || cp.dy < -40 || cp.dx > 40 || cp.dx < -40) {
+              if (cpT % 6 == 1) { if (cp.dy > 40) rep |= KEY_UP; if (cp.dy < -40) rep |= KEY_DOWN; if (cp.dx > 40) rep |= KEY_RIGHT; if (cp.dx < -40) rep |= KEY_LEFT; }
+          } else cpT = 0; }
         if (toastT > 0) toastT--;
         if (down & KEY_B) playSound(SND_BACK);
         else if (down & (KEY_A | KEY_X | KEY_Y | KEY_L | KEY_R | KEY_SELECT | KEY_TOUCH)) playSound(SND_OK);

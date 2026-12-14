@@ -1,3 +1,8 @@
+Version 1.2.14
+- The HOME menu now matches the HeartGold and SoulSilver app: Pokedex, Map data, Walkthrough, Daily and weekly events, Music explorer, Game save tools, Companion tools, Settings and backup, Exit. Save data and About are now part of Settings and backup.
+- Walkthrough works like the Story page: A opens a step's details, Y ticks it, up/down moves to the next step, L/R changes chapter.
+- The Circle Pad now scrolls lists and moves the cursor everywhere, including the world map.
+
 Version 1.2.13
 - Map data now opens on a zoomed-out picture of the whole Sinnoh overworld. Pick a place with the D-pad (or touch), L/R steps through them, A opens it, Y shows the list, SELECT in the list brings the world view back, and B from a place returns to the world.
 - Companion tools: "Move Dex and Ability Dex" now opens the same Move Dex and Ability Dex as the Pokedex menu in the HeartGold and SoulSilver app (descriptions, type filter, search, and every Pokemon that learns or has it). X switches between moves and abilities.
