@@ -2903,11 +2903,11 @@ static int mpZoom = 1;
 static float mpPanX = 0, mpPanZ = 0;     /* circle pad pan of the in-game map, in tiles from the selected point */
 static void mpEnter(int map) { mpFilt = 0; mpZoom = 1; mpMap = map; mpTrDet = -1; mpCur = 0; mpScr = 0; mpBuildMap(); mpFix(); }
 static int wrLoad(void);
-static int mpWorld = 0, mpWorldBack = 0;
+static int mpWorld = 0, mpWorldBack = 0, mpWildOn = 0;
 static void mpOpenIt(void) {
     if (!mpLoad()) { statusMsg = ioMsg; return; }
     mpOpen = 1; mpMap = -1; mpHistN = 0; mpMakeList(); mpCur = mpScr = 0;
-    mpWorldBack = 0;
+    mpWorldBack = 0; mpWildOn = 0;
     mpWorld = wrLoad();
 }
 
@@ -3152,7 +3152,59 @@ static void wrWild(const char *place, char *o, size_t n) {
         return;
     }
 }
+static int wrLocOf(const char *place) {
+    char key[56]; int kn = 0;
+    for (const char *q = place; *q && kn < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') key[kn++] = c; }
+    key[kn] = 0;
+    if (!kn) return -1;
+    for (int li = 0; li != NUM_MAPLOC; li++) {
+        char k2[56]; int k2n = 0;
+        for (const char *q = mapLoc[li].name; *q && k2n < 55; q++) { char c = *q; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c >= 'a' && c <= 'z') k2[k2n++] = c; }
+        k2[k2n] = 0;
+        if (!strcmp(k2, key) || (k2n > 5 && strstr(key, k2)) || (kn > 5 && strstr(k2, key))) return li;
+    }
+    return -1;
+}
+static int wlCur = 0, wlScr = 0;
+static void wrBuildWild(int li) {
+    nmr = 0; wlCur = wlScr = 0;
+    if (li < 0) { mrAdd(cDim, 0, 0, 0, 0, 0, "No wild Pokemon recorded here.", NULL); return; }
+    for (int m = 0; m != 17; m++) {
+        int hdr = 0;
+        for (int i = mapLoc[li].first; i < (int)mapLoc[li].first + mapLoc[li].n && i < NUM_MAPENC; i++) {
+            const MapEnc *e = &mapEnc[i];
+            if (e->method != m || e->sp < 1 || e->sp > NSPEC) continue;
+            int v = e->vt & VALL;
+            if (dxMyVer && v && !(v & (1 << (dxMyVer - 1)))) continue;
+            if (!hdr) { mrAdd(cGold, 1, 0, 0, 0, 0, mapMethodName[m], NULL); hdr = 1; }
+            int tm = e->vt >> VBITS;
+            char l[100], x[48] = "";
+            if (tm != 7 && tm) snprintf(x, sizeof x, "%s%s%s", (tm & 1) ? "Morn " : "", (tm & 2) ? "Day " : "", (tm & 4) ? "Night " : "");
+            if (e->cond) { size_t n = strlen(x); snprintf(x + n, sizeof x - n, "%s", mapCondName[e->cond]); }
+            snprintf(l, sizeof l, "%s%s%s%s%s%s", e->area ? mapAreaName[e->area] : "", e->area ? ": " : "", speciesNames[e->sp - 1], x[0] ? "  (" : "", x, x[0] ? ")" : "");
+            if (e->method >= 10) mrAdd(cText, 0, 0, 0, 0, 0, l, e->lo == e->hi ? "Lv %d" : "Lv %d-%d", e->lo, e->hi);
+            else mrAdd(cText, 0, 0, 0, 0, 0, l, e->lo == e->hi ? "Lv %d  %d%%" : "Lv %d-%d  %d%%", e->lo, e->hi, e->rate);
+        }
+    }
+    if (!nmr) mrAdd(cDim, 0, 0, 0, 0, 0, "No wild Pokemon recorded here.", NULL);
+}
+static void drawWildTop(const char *place) {
+    T(8, 1, 0.6f, cText, "WILD POKEMON");
+    TR(392, 6, 0.4f, cDim, "%s", place);
+    if (wlCur >= nmr) wlCur = nmr - 1;
+    if (wlCur < 0) wlCur = 0;
+    if (wlCur < wlScr) wlScr = wlCur;
+    if (wlCur >= wlScr + 10) wlScr = wlCur - 9;
+    for (int i = 0; i != 10 && wlScr + i < nmr; i++) {
+        const MRow *r = &mr[wlScr + i]; float y = 30.0f + i * 20;
+        if (wlScr + i == wlCur && !r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cCursor);
+        else if (r->hdr) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 20, cPanel);
+        TF(10, y, 0.45f, 290, r->col, "%s", r->l);
+        if (r->r[0]) TRF(392, y, 0.4f, 120, r->hdr ? cGold : cText, "%s", r->r);
+    }
+}
 static void drawWorldTop(void) {
+    if (mpWildOn) { int c0 = wrSel >= 0 ? wrCellOf(wrSel) : -1; char pn[56] = ""; if (c0 >= 0 && wrNameG[c0] < wrNStr) { size_t nl = rd16(wrStr[wrNameG[c0]]); if (nl > 55) nl = 55; memcpy(pn, (const char *)wrStr[wrNameG[c0]] + 2, nl); pn[nl] = 0; } drawWildTop(pn); return; }
     T(8, 1, 0.7f, cText, "MAP DATA");
     TR(392, 6, 0.4f, cDim, "TOWN MAP");
     int c = wrSel >= 0 ? wrCellOf(wrSel) : -1;
@@ -3192,9 +3244,24 @@ static void drawWorldBottom(void) {
     }
     int c = wrSel >= 0 ? wrCellOf(wrSel) : -1;
     if (c >= 0 && wrNameG[c] < wrNStr) { char a[56]; size_t nl = rd16(wrStr[wrNameG[c]]); if (nl > 55) nl = 55; memcpy(a, (const char *)wrStr[wrNameG[c]] + 2, nl); a[nl] = 0; TF(6, 214, 0.42f, 308, cText, "%s", a); }
-    TF(4, 227, 0.3f, 312, cDim, "D-pad: place  A: in-game map  Y: list  X: find item  B: back");
+    TF(4, 227, 0.3f, 312, cDim, mpWildOn ? "up/down: scroll   B: back to the Town Map" : "D-pad: place  A: in-game map  SELECT: wild Pokemon  Y: list  X: find item");
 }
 static void wrInput(u32 down, u32 rep) {
+    if (mpWildOn) {
+        if (down & KEY_B) { mpWildOn = 0; return; }
+        if (rep & KEY_DOWN) wlCur++;
+        if (rep & KEY_UP) wlCur--;
+        if (rep & KEY_RIGHT) wlCur += 10;
+        if (rep & KEY_LEFT) wlCur -= 10;
+        if (wlCur < 0) wlCur = 0;
+        if (wlCur >= nmr) wlCur = nmr - 1;
+        return;
+    }
+    if (down & KEY_SELECT) {
+        int c0 = wrSel >= 0 ? wrCellOf(wrSel) : -1; char pn[56] = "";
+        if (c0 >= 0 && wrNameG[c0] < wrNStr) { size_t nl = rd16(wrStr[wrNameG[c0]]); if (nl > 55) nl = 55; memcpy(pn, (const char *)wrStr[wrNameG[c0]] + 2, nl); pn[nl] = 0; }
+        wrBuildWild(wrLocOf(pn)); mpWildOn = 1; return;
+    }
     if (down & KEY_B) { mpOpen = 0; homeOpen = 1; return; }
     if (rep & KEY_RIGHT) wrMove(1, 0);
     if (rep & KEY_LEFT) wrMove(-1, 0);

@@ -1,3 +1,6 @@
+Version 1.3.14
+- Map data, Town Map page: SELECT lists the wild Pokemon of the highlighted place (grouped by grass, water, fishing and so on, with levels, rates, time of day and conditions), like the HGSS encounter map.
+
 Version 1.3.13
 - In-game map: X filters the list and the picture (all, trainers, items, hidden items, doors, people), like the HGSS map. Tap a marker on the bottom screen picture to select it.
 
