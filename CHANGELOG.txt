@@ -1,3 +1,7 @@
+Version 1.5.1
+- Game save info: new STORY section first in the list, like the HeartGold and SoulSilver app: suggested next step, a link to the walkthrough at your chapter, progress per chapter and every step ticked or not (Y hides finished steps)
+- Game save info: section list spaced to fit ten rows
+
 Version 1.5.0
 - Companion tools: new Gifts and events page (gift Pokemon, Eggs, legendaries and where to get them) and Move tutors page (locations and shard costs), with X to switch between Diamond/Pearl and Platinum
 

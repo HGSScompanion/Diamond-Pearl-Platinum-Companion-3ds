@@ -2272,8 +2272,12 @@ static int svCount(int off);
 typedef struct { char l[96]; char r[56]; u32 col; short hdr, mon, kind; } GRow;
 static GRow gr[IR_MAX];
 static int ngr = 0, gSec = 0, gCur = 0, gScr = 0, gDet = 0, gBagOff = -1;
-#define GSECS 9
-static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "RECORDS", "MAILBOX", "HALL OF FAME", "POKEDEX" };
+#define GSECS 10
+static const char *const gSecName[GSECS] = { "TRAINER", "PARTY", "BOXES", "BAG", "EV AND IV", "RECORDS", "MAILBOX", "HALL OF FAME", "POKEDEX", "STORY" };
+static void gBuildStory(void);
+static void gStoryOpenGuide(void);
+static int wtFromG = 0;
+static int gStoryHide = 0;
 static const char *const gBadge[8] = { "Coal Badge", "Forest Badge", "Cobble Badge", "Fen Badge", "Relic Badge", "Mine Badge", "Icicle Badge", "Beacon Badge" };
 static void gAdd(u32 col, int hdr, int mon, const char *l, const char *fmt, ...) {
     if (ngr >= IR_MAX) return;
@@ -2603,7 +2607,7 @@ static void gBuild(void) {
     if (!svGen) return;
     if (gDet >= 0x1000) gBuildHofDetail();
     else if (gDet) gBuildDetail();
-    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; case 5: gBuildRecords(); break; case 6: gBuildMail(); break; case 7: gBuildHof(); break; default: gBuildBag(); break; }
+    else switch (gSec) { case 0: gBuildTrainer(); break; case 1: gBuildParty(); break; case 2: gBuildBoxes(); break; case 4: gBuildEvIv(); break; case 5: gBuildRecords(); break; case 6: gBuildMail(); break; case 7: gBuildHof(); break; case 9: gBuildStory(); break; default: gBuildBag(); break; }
     if (gCur >= ngr) gCur = ngr - 1;
     if (gCur < 0) gCur = 0;
     if (gCur < gScr) gScr = gCur;
@@ -2613,7 +2617,7 @@ static void gBuild(void) {
 }
 static int gOpen = 0, gMenu = 1, gMenuRow = 0;
 static void wtNextText(char *a, size_t na, char *b, size_t nb);
-static const int gOrd[GSECS] = { 0, 8, 1, 2, 3, 4, 7, 5, 6 };
+static const int gOrd[GSECS] = { 9, 0, 8, 1, 2, 3, 4, 7, 5, 6 };
 static int gPos(int sec) { for (int i = 0; i != GSECS; i++) if (gOrd[i] == sec) return i; return 0; }
 static void gOpenInfo(void) { gOpen = 1; gDet = 0; gMenu = 1; gMenuRow = gPos(gSec); gCur = gScr = 0; gBagOff = -1; gBuild(); }
 static void drawGameTop(void) {
@@ -2673,7 +2677,7 @@ static void drawGameTop(void) {
     for (int i = 0; i != 10 && gScr + i < ngr; i++) {
         const GRow *r = &gr[gScr + i];
         float y = 30.0f + i * 20;
-        if (gScr + i == gCur && r->mon) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 20, cCursor);
+        if (gScr + i == gCur && (r->mon || r->kind == 3)) C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 20, cCursor);
         else C2D_DrawRectSolid(0, y - 1, Z_ROW, 396, 20, r->hdr ? cDark : (((gScr + i) & 1) ? cRow : cPanel));
         TF(10, y, 0.45f, 250, r->col, "%s", r->l);
         if (r->r[0]) TRF(392, y, 0.42f, 190, r->hdr ? cGold : cText, "%s", r->r);
@@ -2698,12 +2702,12 @@ static void drawGameBottom(void) {
         return;
     }
     for (int r = 0; r != GSECS; r++) {
-        float y = (float)(27 + r * 17);
+        float y = (float)(27 + r * 15);
         int on = gMenu ? r == gMenuRow : gOrd[r] == gSec;
-        C2D_DrawRectSolid(2, y, Z_ROW, 316, 16, on ? (gMenu ? cCursor : cSel) : cPanel);
-        TC(160, y + 1, 0.42f, on ? cText : cDim, "%s", gSecName[gOrd[r]]);
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 14, on ? (gMenu ? cCursor : cSel) : cPanel);
+        TC(160, y, 0.4f, on ? cText : cDim, "%s", gSecName[gOrd[r]]);
     }
-    static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: pick   A: details", "" };
+    static const char *const hint[GSECS] = { "up/down: scroll", "up/down: pick   A: details", "up/down: pick   A: details   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: scroll   left/right: page", "up/down: pick   A: details", "", "up/down: scroll   A: open   Y: hide finished" };
     TF(6, 184, 0.36f, 308, cText, "%s", gMenu ? "up/down: pick   A: open" : hint[gSec]);
     TF(6, 197, 0.36f, 308, cDim, gMenu ? "tap or A: open     B or START: back" : "B: back to the sections     START: home");
     TF(6, 210, 0.34f, 308, cDim, "Data is from the last cartridge sync.");
@@ -2721,7 +2725,7 @@ static void gameInput(u32 down, u32 rep) {
         if (down & KEY_A) go = 1;
         if (down & KEY_TOUCH) {
             touchPosition t; hidTouchRead(&t);
-            if (t.py >= 27 && t.py < 27 + GSECS * 17) { gMenuRow = (t.py - 27) / 17; go = 1; }
+            if (t.py >= 27 && t.py < 27 + GSECS * 15) { gMenuRow = (t.py - 27) / 15; go = 1; }
         }
         if (go && (gOrd[gMenuRow] != 8 || svGen)) { gOpenSec(gOrd[gMenuRow]); return; }
         if (down & KEY_B) { gOpen = 0; homeOpen = 1; }
@@ -2733,6 +2737,10 @@ static void gameInput(u32 down, u32 rep) {
     if (rep & KEY_RIGHT) { gCur = gCur + 10 < ngr ? gCur + 10 : ngr - 1; gBuild(); }
     if (rep & KEY_LEFT) { gCur = gCur >= 10 ? gCur - 10 : 0; gBuild(); }
     if ((down & KEY_A) && gCur < ngr && gr[gCur].mon) { gDet = gr[gCur].mon; gCur = gScr = 0; gBuild(); }
+    if (gSec == 9) {
+        if (down & KEY_Y) { gStoryHide = !gStoryHide; gCur = gScr = 0; gBuild(); }
+        if ((down & KEY_A) && gCur < ngr && gr[gCur].kind == 3) { gStoryOpenGuide(); return; }
+    }
 }
 
 
@@ -3633,6 +3641,36 @@ static int wtDone(int i) {
 static int wtChapDone(int c) { int n = 0; for (int i = 0; i != wChap[c].n; i++) n += wtDone(wChap[c].first + i); return n; }
 static int wtNext(void) { for (int i = 0; i != W_NSTEPS; i++) if (!wtDone(i)) return i; return -1; }
 static void wtNextText(char *a, size_t na, char *b, size_t nb) { int n = wtNext(); if (n < 0) { snprintf(a, na, "Every walkthrough step is done"); b[0] = 0; } else { snprintf(a, na, "%s", wStep[n].t); snprintf(b, nb, "%s", wStep[n].d); } }
+static void gBuildStory(void) {
+    char a[64], b[96];
+    wtNextText(a, sizeof a, b, sizeof b);
+    gAdd(cGold, 1, 0, "SUGGESTED NEXT STEP", NULL);
+    gAdd(cText, 0, 0, a, NULL);
+    if (b[0]) gAdd(cDim, 0, 0, b, NULL);
+    gAdd(cGold, 1, 0, "GUIDES", NULL);
+    gAdd(cText, 0, 0, "Full walkthrough", "A: open at your chapter");
+    gr[ngr - 1].kind = 3;
+    gAdd(cGold, 1, 0, "PROGRESS", NULL);
+    int tot = 0, got = 0;
+    for (int c = 0; c != W_NCHAP; c++) {
+        int d = wtChapDone(c), n = wChap[c].n, pct = n ? d * 100 / n : 0, f = pct / 10; char bar[16];
+        for (int j = 0; j != 10; j++) bar[j] = j < f ? '#' : '-';
+        bar[10] = 0;
+        gAdd(pct == 100 ? cGC : cText, 0, 0, wChap[c].t, "%d / %d  [%s]", d, n, bar);
+        tot += n; got += d;
+    }
+    char h[48]; snprintf(h, sizeof h, "ALL STEPS (Y: %s finished)", gStoryHide ? "show" : "hide");
+    gAdd(cGold, 1, 0, h, "%d / %d", got, tot);
+    for (int c = 0; c != W_NCHAP; c++) {
+        gAdd(cGold, 1, 0, wChap[c].t, "%d / %d", wtChapDone(c), wChap[c].n);
+        for (int i = 0; i != wChap[c].n; i++) {
+            int g = wChap[c].first + i, d = wtDone(g);
+            if (gStoryHide && d) continue;
+            char l[96]; snprintf(l, sizeof l, "%s %s", d ? "[x]" : "[ ]", wStep[g].t);
+            gAdd(d ? cGC : cText, 0, 0, l, NULL);
+        }
+    }
+}
 static int wtCount(void) { return wtChap < 0 ? W_NCHAP : wChap[wtChap].n; }
 static void wtFix(void) {
     int n = wtCount();
@@ -3700,8 +3738,14 @@ static void drawWalkBottom(void) {
     TC(160, 192, 0.34f, cDim, wtDet ? "up/down: next step   Y: tick   B: back to the list" : "up/down: choose   A: details   Y: tick");
     TC(160, 206, 0.34f, cDim, "left/right: chapter   B: back");
 }
+static void gStoryOpenGuide(void) {
+    wtLoad(); wtOpen = 1; wtDet = 0; wtChap = -1; wtCur = wtScr = 0;
+    int n = wtNext();
+    if (n >= 0) for (int c = 0; c != W_NCHAP; c++) if (n >= wChap[c].first && n < wChap[c].first + wChap[c].n) { wtChap = c; wtCur = n - wChap[c].first; break; }
+    wtFix(); wtFromG = 1; gOpen = 0; homeOpen = 0;
+}
 static void walkInput(u32 down, u32 rep) {
-    if (down & KEY_B) { if (wtDet) wtDet = 0; else if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; homeOpen = 1; } return; }
+    if (down & KEY_B) { if (wtDet) wtDet = 0; else if (wtChap >= 0) { wtChap = -1; wtCur = 0; wtScr = 0; } else { wtOpen = 0; if (wtFromG) { wtFromG = 0; gOpen = 1; } else homeOpen = 1; } return; }
     if (rep & KEY_DOWN) wtCur++;
     if (rep & KEY_UP) wtCur--;
     if (down & KEY_RIGHT) { if (wtChap >= 0) { wtChap = (wtChap + 1) % W_NCHAP; wtCur = 0; wtScr = 0; wtDet = 0; } else wtCur += 8; }
