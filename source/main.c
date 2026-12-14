@@ -374,7 +374,7 @@ static int pk4Decode(const unsigned char *p, int party, Mon *m) {
 typedef struct { char l[64]; char r[32]; u32 col; int hdr, sp, shiny, mon, ic, wp, sx; } IRow;
    /* sx: Story entry number + 1 */
 #define MAX_IROWS 560
-static IRow ir[MAX_IROWS];
+static IRow ir[MAX_IROWS] __attribute__((unused));
    /* extRet: Filters / Settings were opened from Game save tools; pwRet: the Pokewalker pages were opened from Game save tools */
 static int dxFromSave = 0;
    /* infoMenu: the section menu is showing; dxFromSave: Pokedex opened from the save dex */
@@ -2240,7 +2240,7 @@ static void startupSync(void) {
     syncCart();
     if (statusMsg == syncMsg && strncmp(syncMsg, "Synced", 6) == 0) {
         snprintf(toastA, sizeof toastA, "Cartridge save data loaded");
-        snprintf(toastB, sizeof toastB, "%s", syncMsg);
+        snprintf(toastB, sizeof toastB, "%.63s", syncMsg);
     } else if (svGen) {
         snprintf(toastA, sizeof toastA, "Cartridge not read");
         snprintf(toastB, sizeof toastB, "Showing the last saved copy of your game data");
@@ -2545,7 +2545,7 @@ static void mpBuildMap(void) {
     for (int i = 0; i != nt; i++, p += 8) {
         const unsigned char *t = mpTrP[rd16(p + 4)];
         mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
-        char l[56]; snprintf(l, sizeof l, "%s %s", b, a);
+        char l[120]; snprintf(l, sizeof l, "%s %s", b, a);
         mrAdd(cText, 0, 1, rd16(p + 4), rd16(p), rd16(p + 2), l, "%d Pokemon%s", t[5], t[4] ? " (double)" : "");
     }
     if (ni) mrAdd(cGold, 1, 0, 0, 0, 0, "ITEMS AND BERRY TREES", "%d", ni);
@@ -2601,7 +2601,7 @@ static void mpBuildPerson(int idx) {
     if (fl & 4) { int sp = rd16(p + 18); mrAdd(cRed, 0, 0, 0, 0, 0, "Wild Pokemon battle", "%s Lv %d", sp >= 1 && sp <= NSPEC ? speciesNames[sp - 1] : "?", p[20]); }
     if (fl & 16) {
         int tid = rd16(p + 22);
-        if (tid < mpTrN) { const unsigned char *t = mpTrP[tid]; char b2[56]; mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b2, sizeof b2); char l[56]; snprintf(l, sizeof l, "%s %s", b2, a); mrAdd(cRed, 0, 1, tid, 0, 0, l, "%d Pokemon", t[5]); }
+        if (tid < mpTrN) { const unsigned char *t = mpTrP[tid]; char b2[56]; mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b2, sizeof b2); char l[120]; snprintf(l, sizeof l, "%s %s", b2, a); mrAdd(cRed, 0, 1, tid, 0, 0, l, "%d Pokemon", t[5]); }
     }
     if (fl & 8) {
         int sh = p[17] - 1;
@@ -2620,7 +2620,7 @@ static void mpBuildPerson(int idx) {
 static void mpBuildTrainer(void) {
     nmr = 0; mpPer = -1;
     const unsigned char *t = mpTrP[mpTrDet];
-    char a[56], b[56], l[56];
+    char a[56], b[56], l[120];
     mpS(rd16(t), a, sizeof a); mpS(rd16(t + 2), b, sizeof b);
     snprintf(l, sizeof l, "%s %s", b, a);
     const unsigned char *dpp = t + 6 + 14 * t[5];
@@ -2651,7 +2651,7 @@ static void mpOpenIt(void) {
     mpOpen = 1; mpMap = -1; mpHistN = 0; mpMakeList(); mpCur = mpScr = 0;
 }
 
-static int fnN = 0, fnId[540]; static int mpFind = 0;
+static int fnId[540]; static int mpFind = 0;
 static void fnOcc(int map, int want, int *cnt, int build) {
     const unsigned char *m = mpMapP[map];
     int nt = m[5], ni = m[6], nh = m[7], nw = m[8], np = rd16(m + 9);
