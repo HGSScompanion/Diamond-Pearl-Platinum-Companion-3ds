@@ -3273,9 +3273,9 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 4
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon" };
+#define TOOLS_N 5
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries", "Music explorer" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
@@ -3477,32 +3477,41 @@ static void mvInput(u32 down, u32 rep) {
    built from Platinum's sound data). A cry plays when a Pokemon is highlighted in the Pokedex
    or the cry explorer (Companion tools). The ndsp sound service starts the first time one plays.
    =================================================================== */
+#include "sdseq.h"
 #define CRY_FILE "romfs:/cries.bin"
 #define CRY_CFG SAVE_DIR "/cry.cfg"
 typedef struct { u16 sp, rate; u32 off, len; } CryEnt;
 static CryEnt cryEnt[520];
-static int cryOn = 1, cryVol = 7, cryN = 0, cryWant = 0, cryLast = 0, cryReady = 0, cryAlt = 0, cryNdsp = 0;
+static int musVol = 6, cryOn = 1, cryVol = 7, cryN = 0, cryWant = 0, cryLast = 0, cryReady = 0, cryAlt = 0, cryNdsp = 0;
 static FILE *cryF = NULL;
 static s16 *cryBuf[2] = { NULL, NULL };
 static ndspWaveBuf cryWb[2];
 static u32 cryMax = 0;
 static void cryLoadCfg(void) {
     FILE *f = fopen(CRY_CFG, "rb");
-    cryOn = 1; cryVol = 7;
+    cryOn = 1; cryVol = 7; musVol = 6;
     if (!f) return;
-    int c = fgetc(f), v = fgetc(f);
+    int c = fgetc(f), v = fgetc(f), m = fgetc(f);
     if (c == '0') cryOn = 0;
     if (v >= '0' && v <= '9') cryVol = v - '0'; else if (v == 'A') cryVol = 10;
+    if (m >= '0' && m <= '9') musVol = m - '0'; else if (m == 'A') musVol = 10;
     fclose(f);
 }
 static void crySaveCfg(void) {
     mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
     FILE *f = fopen(CRY_CFG, "wb");
-    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fclose(f); }
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fputc(musVol >= 10 ? 'A' : '0' + musVol, f); fclose(f); }
 }
 static void cryMix(void) {
     float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
     ndspChnSetMix(3, mix);
+}
+static int ndspUp(void) {
+    if (cryNdsp) return 1;
+    if (R_FAILED(ndspInit())) return 0;
+    ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+    cryNdsp = 1;
+    return 1;
 }
 static int cryInit(void) {
     if (cryReady) return cryReady > 0;
@@ -3523,13 +3532,11 @@ static int cryInit(void) {
     }
     cryN = n;
     if (cryMax == 0 || cryMax > 200000) { fclose(cryF); cryF = NULL; return 0; }
-    if (R_FAILED(ndspInit())) { fclose(cryF); cryF = NULL; return 0; }
-    cryNdsp = 1;
+    if (!ndspUp()) { fclose(cryF); cryF = NULL; return 0; }
     for (int b = 0; b != 2; b++) {
         cryBuf[b] = (s16 *)linearAlloc((size_t)cryMax * 2);
         if (!cryBuf[b]) { fclose(cryF); cryF = NULL; return 0; }
     }
-    ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(3);
     ndspChnSetInterp(3, NDSP_INTERP_LINEAR);
     ndspChnSetFormat(3, NDSP_FORMAT_MONO_PCM16);
@@ -3623,6 +3630,193 @@ static void cryInput(u32 down, u32 rep) {
     if (down & KEY_Y) { cryVol = (cryVol + 1) % 11; crySaveCfg(); cryLast = 0; cryWant = crCur; }
     if (crCur != old || (down & KEY_A)) { cryLast = 0; cryWant = crCur; }
 }
+
+/* ===================================================================
+   MUSIC EXPLORER: plays the game's own sequenced music (Platinum SDAT data converted by
+   shared/tools/mkpack_pt.py into romfs:/music.bin) through a small DS sound engine (sdseq.h).
+   Mixing runs in its own thread and feeds ndsp channel 2.
+   =================================================================== */
+#define MUS_FILE "romfs:/music.bin"
+#define MUS_FR 1024
+#define MUS_NB 4
+#define MUS_MAXL 400
+#define MUS_NCAT 5
+static sd_pack mPk;
+static sd_player *mPl = NULL;
+static u8 *mBin = NULL;
+static s16 *mBuf = NULL;
+static ndspWaveBuf mWb[MUS_NB];
+static Thread mThr = NULL;
+static LightLock musLock;
+static volatile int musRun = 0, musReq = -2, musEnded = 0, musPaused = 0;
+static int musOk = 0, musCat = 0, musSel = 0, musScr = 0, musCur = -1, musAuto = 0;
+static int musList[MUS_MAXL], nMusList = 0;
+static char musMsg[64] = "";
+static const char *const musCatName[MUS_NCAT] = { "All", "Songs", "Battle", "Jingles", "Alt" };
+static void musMix(void) {
+    float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, musVol * 0.18f);
+    ndspChnSetMix(2, mix);
+}
+static void musBuildList(void) {
+    nMusList = 0;
+    for (int i = 0; i != mPk.nSong && nMusList < MUS_MAXL; i++) {
+        int c = sd_songCat(&mPk, i);
+        if (musCat == 0 || c == musCat - 1) musList[nMusList++] = i;
+    }
+    if (musSel >= nMusList) musSel = nMusList ? nMusList - 1 : 0;
+    if (musSel < 0) musSel = 0;
+}
+static void musService(void) {
+    if (!musOk) return;
+    LightLock_Lock(&musLock);
+    if (musReq != -2) {
+        int r = musReq; musReq = -2;
+        ndspChnWaveBufClear(2);
+        for (int i = 0; i != MUS_NB; i++) { memset(&mWb[i], 0, sizeof(ndspWaveBuf)); mWb[i].data_vaddr = mBuf + i * MUS_FR * 2; mWb[i].nsamples = MUS_FR; mWb[i].status = NDSP_WBUF_FREE; }
+        if (r >= 0) { sd_start(mPl, &mPk, r); musEnded = 0; musPaused = 0; }
+        else { sd_stop(mPl); musEnded = 0; }
+    }
+    if (mPl->playing || (mPl->cPos < mPl->cN)) {
+        for (int i = 0; i != MUS_NB; i++) {
+            if (mWb[i].status == NDSP_WBUF_QUEUED || mWb[i].status == NDSP_WBUF_PLAYING) continue;
+            if (musPaused || musEnded) break;
+            s16 *dst = mBuf + i * MUS_FR * 2;
+            if (!sd_render(mPl, dst, MUS_FR)) musEnded = 1;
+            DSP_FlushDataCache(dst, MUS_FR * 4);
+            mWb[i].nsamples = MUS_FR; mWb[i].looping = false;
+            ndspChnWaveBufAdd(2, &mWb[i]);
+            break;
+        }
+    }
+    LightLock_Unlock(&musLock);
+}
+static void musThread(void *arg) {
+    (void)arg;
+    while (musRun) { musService(); svcSleepThread(3000000LL); }
+}
+static void musPlay(int song) { LightLock_Lock(&musLock); musReq = song; musCur = song; LightLock_Unlock(&musLock); if (!mThr) musService(); }
+static void musStopSong(void) { LightLock_Lock(&musLock); musReq = -1; musCur = -1; LightLock_Unlock(&musLock); if (!mThr) musService(); }
+static void musOpenScreen(void) {
+    musMsg[0] = 0;
+    if (musOk) return;
+    if (!ndspUp()) { snprintf(musMsg, sizeof musMsg, "No sound: needs the DSP firmware dump (DSP1)"); return; }
+    FILE *f = fopen(MUS_FILE, "rb");
+    if (!f) { snprintf(musMsg, sizeof musMsg, "music.bin is missing from this build"); return; }
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    mBin = (u8 *)malloc((size_t)sz);
+    if (!mBin || fread(mBin, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "Could not read music.bin"); return; }
+    fclose(f);
+    if (!sd_open(&mPk, mBin, (size_t)sz)) { free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "music.bin is not valid"); return; }
+    mPl = (sd_player *)calloc(1, sizeof(sd_player));
+    mBuf = (s16 *)linearAlloc((size_t)MUS_NB * MUS_FR * 4);
+    if (!mPl || !mBuf) { free(mPl); mPl = NULL; if (mBuf) linearFree(mBuf); mBuf = NULL; free(mBin); mBin = NULL; snprintf(musMsg, sizeof musMsg, "Out of memory"); return; }
+    LightLock_Init(&musLock);
+    ndspChnReset(2);
+    ndspChnSetInterp(2, NDSP_INTERP_LINEAR);
+    ndspChnSetRate(2, (float)SD_RATE);
+    ndspChnSetFormat(2, NDSP_FORMAT_STEREO_PCM16);
+    musMix();
+    for (int i = 0; i != MUS_NB; i++) { memset(&mWb[i], 0, sizeof(ndspWaveBuf)); mWb[i].data_vaddr = mBuf + i * MUS_FR * 2; mWb[i].nsamples = MUS_FR; }
+    musOk = 1; musReq = -2; musEnded = 0; musPaused = 0; musCur = -1;
+    musBuildList();
+    musRun = 1;
+    APT_SetAppCpuTimeLimit(30);
+    s32 prio = 0x30; svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+    if (prio > 0x19) prio--;
+    mThr = threadCreate(musThread, NULL, 32 * 1024, prio, 1, false);
+    if (!mThr) mThr = threadCreate(musThread, NULL, 32 * 1024, prio, -1, false);
+}
+static void musCloseScreen(void) {
+    if (!musOk) return;
+    musRun = 0;
+    if (mThr) { threadJoin(mThr, U64_MAX); threadFree(mThr); mThr = NULL; }
+    ndspChnWaveBufClear(2);
+    if (mPl) { sd_stop(mPl); free(mPl->bufL); free(mPl->bufR); free(mPl); mPl = NULL; }
+    if (mBuf) { linearFree(mBuf); mBuf = NULL; }
+    free(mBin); mBin = NULL;
+    musOk = 0; musCur = -1; musReq = -2;
+}
+static void musAdvance(void) {
+    if (!musOk || nMusList == 0) return;
+    musSel = (musSel + 1) % nMusList;
+    musPlay(musList[musSel]);
+}
+static void drawMusTop(void) {
+    T(8, 1, 0.7f, cText, "MUSIC");
+    if (!musOk) { TC(200, 100, 0.5f, cDim, "%s", musMsg[0] ? musMsg : "Not available"); return; }
+    if (musCur < 0) { TC(200, 100, 0.6f, cDim, "Pick a song and press A"); return; }
+    TC(200, 90, 0.7f, cGold, "%s", sd_songName(&mPk, musCur));
+    int sec = (int)(mPl->samples / SD_RATE);
+    const char *st = musEnded && !mPl->playing && mPl->cPos >= mPl->cN ? "Finished" : musPaused ? "Paused" : "Playing";
+    TC(200, 126, 0.5f, cText, "%s   %d:%02d", st, sec / 60, sec % 60);
+    TC(200, 160, 0.4f, cDim, "Volume %d / 10", musVol);
+}
+static void drawMusBottom(void) {
+    if (!musOk) { TF(8, 40, 0.42f, 304, cDim, "%s", musMsg[0] ? musMsg : "Not available"); TF(8, 220, 0.36f, 304, cDim, "B: back"); return; }
+    for (int c = 0; c != MUS_NCAT; c++) {
+        C2D_DrawRectSolid(c * 64.0f + 1, 26, Z_ROW, 62, 17, c == musCat ? cCursor : cPanel);
+        TC(c * 64.0f + 32, 28, 0.38f, c == musCat ? cGold : cText, "%s", musCatName[c]);
+    }
+    for (int r = 0; r != 8; r++) {
+        int k = musScr + r; if (k >= nMusList) break;
+        float y = 46.0f + r * 19;
+        int id = musList[k];
+        C2D_DrawRectSolid(2, y, Z_ROW, 316, 18, k == musSel ? cCursor : cPanel);
+        TF(8, y + 2, 0.4f, 280, id == musCur ? cGold : cText, "%s", sd_songName(&mPk, id));
+        if (id == musCur) TR(312, y + 2, 0.4f, cGreen, musPaused ? "||" : ">");
+    }
+    if (nMusList > 8) {
+        float h = 152.0f * 8 / nMusList, y = 46.0f + 152.0f * musScr / nMusList;
+        C2D_DrawRectSolid(316, y, Z_FG, 3, h, cDim);
+    }
+    static const char *const bn[4] = { "Play/Pause", "Stop", "Next", "Auto" };
+    for (int b = 0; b != 4; b++) {
+        float x = 2.0f + b * 79.5f;
+        C2D_DrawRectSolid(x, 202, Z_ROW, 77, 18, cPanel);
+        TC(x + 38.5f, 204, 0.4f, b == 3 && musAuto ? cGold : cText, "%s", b == 3 ? (musAuto ? "Auto ON" : "Auto off") : bn[b]);
+    }
+    TF(4, 224, 0.33f, 312, cDim, "A play/pause  X stop  Y auto-next  SELECT volume  L/R group");
+}
+static void musInput(u32 down, u32 rep) {
+    if (down & KEY_B) { musCloseScreen(); tlSub = 0; return; }
+    if (!musOk) return;
+    if (rep & KEY_DOWN) musSel = nMusList ? (musSel + 1) % nMusList : 0;
+    if (rep & KEY_UP)   musSel = nMusList ? (musSel + nMusList - 1) % nMusList : 0;
+    if (rep & KEY_RIGHT) { musSel += 8; if (musSel >= nMusList) musSel = nMusList - 1; }
+    if (rep & KEY_LEFT)  { musSel -= 8; if (musSel < 0) musSel = 0; }
+    if (down & KEY_R) { musCat = (musCat + 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
+    if (down & KEY_L) { musCat = (musCat + MUS_NCAT - 1) % MUS_NCAT; musSel = musScr = 0; musBuildList(); }
+    if (down & KEY_SELECT) { musVol = (musVol + 1) % 11; musMix(); crySaveCfg(); }
+    if (down & KEY_A) {
+        if (nMusList) {
+            int id = musList[musSel];
+            if (id == musCur && !musEnded) musPaused = !musPaused; else musPlay(id);
+        }
+    }
+    if (down & KEY_X) musStopSong();
+    if (down & KEY_Y) musAuto = !musAuto;
+    if (down & KEY_TOUCH) {
+        touchPosition t; hidTouchRead(&t);
+        if (t.py >= 26 && t.py < 44) { int c = (int)(t.px / 64.0f); if (c >= 0 && c < MUS_NCAT) { musCat = c; musSel = musScr = 0; musBuildList(); } }
+        else if (t.py >= 46 && t.py < 198) {
+            int k = musScr + (t.py - 46) / 19;
+            if (k < nMusList) { if (k == musSel && musList[k] != musCur) musPlay(musList[k]); musSel = k; }
+        } else if (t.py >= 202 && t.py < 220) {
+            int b = (int)(t.px / 79.5f);
+            if (b == 0 && nMusList) { int id = musList[musSel]; if (id == musCur && !musEnded) musPaused = !musPaused; else musPlay(id); }
+            else if (b == 1) musStopSong();
+            else if (b == 2) musAdvance();
+            else if (b == 3) musAuto = !musAuto;
+        }
+    }
+    if (musSel < musScr) musScr = musSel;
+    if (musSel >= musScr + 8) musScr = musSel - 7;
+}
+/* called every frame: auto-next when a song has finished */
+static void musFrame(void) {
+    if (!musOk) return;
+    if (musAuto && musCur >= 0 && musEnded && !mPl->playing && mPl->cPos >= mPl->cN) musAdvance();
+}
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -3641,6 +3835,7 @@ static void drawToolsTop(void) {
     if (tlSub == 2) { drawDailyTop(); return; }
     if (tlSub == 3) { drawMvTop(); return; }
     if (tlSub == 4) { drawCryTop(); return; }
+    if (tlSub == 5) { drawMusTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -3652,10 +3847,11 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
     if (tlSub == 3) { drawMvBottom(); return; }
     if (tlSub == 4) { drawCryBottom(); return; }
+    if (tlSub == 5) { drawMusBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -3676,13 +3872,14 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
     if (tlSub == 2) { dailyInput(down, rep); return; }
     if (tlSub == 3) { mvInput(down, rep); return; }
     if (tlSub == 4) { cryInput(down, rep); return; }
+    if (tlSub == 5) { musInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
@@ -3920,7 +4117,10 @@ int main(void) {
         else { C2D_TargetClear(botT, cBg2); C2D_SceneBegin(botT); curScrW = 320; drawDexBottom(); }
         C3D_FrameEnd(0);
         cryFrame();
+        musFrame();
+        if (musOk && !(tlOpen && tlSub == 5)) musCloseScreen();
     }
+    musCloseScreen();
     cryExit();
     C2D_TextBufDelete(tbuf);
     C2D_Fini();

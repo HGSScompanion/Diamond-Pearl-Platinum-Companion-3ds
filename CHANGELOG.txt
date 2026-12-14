@@ -1,3 +1,6 @@
+1.1.7
+- Companion tools: new "Music explorer". Play the game's own music (219 tracks: towns, routes, dungeons, battles, jingles) with category tabs, auto-next and a volume setting (SELECT).
+
 1.1.6
 - Companion tools: new "Pokemon cries" entry. Hear the game's own cry for every Pokemon (1-493), with volume and auto-play settings.
 - The Pokedex now plays a Pokemon's cry when you highlight it (turn off with X in the cry explorer).
