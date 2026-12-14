@@ -1,3 +1,6 @@
+Version 1.5.0
+- Companion tools: new Gifts and events page (gift Pokemon, Eggs, legendaries and where to get them) and Move tutors page (locations and shard costs), with X to switch between Diamond/Pearl and Platinum
+
 Version 1.4.2
 - Ability Dex list now marks abilities that have an effect outside battle
 

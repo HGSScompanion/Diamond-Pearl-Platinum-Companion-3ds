@@ -3787,13 +3787,153 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlScr = 0, tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 9
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Move Dex and Ability Dex", "Pokemon cries", "Music explorer", "TMs and HMs", "Progress dashboard", "Item finder", "Contests and Poffins" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: stats, what it does, and every Pokemon that learns or has it", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles", "All 92 TMs and 8 HMs: moves and where to find them", "Badges, Pokedex, walkthrough and the next step", "Where to find every item on the map", "Contest ranks and the best berries for each Poffin" };
+#define TOOLS_N 11
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Move Dex and Ability Dex", "Pokemon cries", "Music explorer", "TMs and HMs", "Progress dashboard", "Item finder", "Contests and Poffins", "Gifts and events", "Move tutors" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: stats, what it does, and every Pokemon that learns or has it", "Hear the game's own cry for every Pokemon", "Play the game's music: towns, routes, battles, jingles", "All 92 TMs and 8 HMs: moves and where to find them", "Badges, Pokedex, walkthrough and the next step", "Where to find every item on the map", "Contest ranks and the best berries for each Poffin", "Gift Pokemon, Eggs, legendaries and where to get them", "Every move tutor, where it is and what it costs" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
 }
+/* ---- Reference lists (Gifts and events, Move tutors): scrolling entries, details on the bottom screen ---- */
+typedef struct { const char *a, *b, *c; unsigned char gm; } IlEnt;   /* a: name ('#' first = heading), b: right text, c: detail, gm: games it applies to */
+static int ilKind = 0, ilCur = 0, ilScr = 0, ilN = 0;
+static short ilList[600];
+static int ilOver = 0;   /* 0: follow the loaded game, else 1 or 2 */
+static int ilAuto(void);
+static const char *ilGname(int gm);
+static int ilGmask(void) { return ilOver ? ilOver : ilAuto(); }
+static const IlEnt *ilTab(int *n);
+static int ilIsHdr(int e) { int n; return ilTab(&n)[e].a[0] == '#'; }
+static void ilBuild(void) {
+    int n; const IlEnt *t = ilTab(&n); int gm = ilGmask(); ilN = 0;
+    for (int i = 0; i != n; i++) if (t[i].gm & gm) {
+        if (t[i].a[0] == '#') { int has = 0; for (int j = i + 1; j < n && t[j].a[0] != '#'; j++) if (t[j].gm & gm) { has = 1; break; } if (!has) continue; }
+        if (ilN < 600) ilList[ilN++] = (short)i;
+    }
+}
+static void ilFix(void) {
+    if (ilCur < 0) ilCur = 0;
+    if (ilCur >= ilN) ilCur = ilN - 1;
+    if (ilCur < 0) ilCur = 0;
+    if (ilN && ilIsHdr(ilList[ilCur])) { int k = ilCur; while (k + 1 < ilN && ilIsHdr(ilList[k])) k++; if (!ilIsHdr(ilList[k])) ilCur = k; }
+    if (ilCur < ilScr) ilScr = ilCur;
+    if (ilCur >= ilScr + 8) ilScr = ilCur - 7;
+    if (ilCur > 0 && ilIsHdr(ilList[ilCur - 1]) && ilScr > ilCur - 1) ilScr = ilCur - 1;
+    if (ilScr < 0) ilScr = 0;
+}
+static void ilOpen(int kind) { ilKind = kind; ilCur = ilScr = 1; ilBuild(); ilCur = 0; ilFix(); }
+static void ilDrawTop(void) {
+    int n; const IlEnt *t = ilTab(&n);
+    T(8, 1, 0.6f, cText, "%s", ilKind ? "MOVE TUTORS" : "GIFTS AND EVENTS");
+    TR(392, 6, 0.4f, cDim, "%s", ilGname(ilGmask()));
+    for (int i = 0; i != 8 && ilScr + i < ilN; i++) {
+        int k = ilScr + i; const IlEnt *e = &t[ilList[k]]; float y = 30.0f + i * 25;
+        if (e->a[0] == '#') {
+            C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 22, cDark);
+            TF(10, y + 2, 0.45f, 290, cGold, "%s", e->a + 1);
+            if (e->b[0]) TRF(392, y + 3, 0.38f, 100, cDim, "%s", e->b);
+            continue;
+        }
+        if (k == ilCur) C2D_DrawRectSolid(2, y - 1, Z_ROW, 396, 22, cCursor);
+        TF(14, y + 2, 0.45f, 270, cText, "%s", e->a);
+        if (e->b[0]) TRF(392, y + 3, 0.4f, 120, cGold, "%s", e->b);
+    }
+    if (!ilN) TC(200, 100, 0.45f, cDim, "Nothing here.");
+    if (ilN > 8) C2D_DrawRectSolid(397, 30.0f + 200.0f * (float)ilScr / (float)ilN, Z_MARK, 3, 200.0f * 8.0f / (float)ilN, cDim);
+}
+static void ilDrawBottom(void) {
+    int n; const IlEnt *t = ilTab(&n);
+    if (ilN) {
+        const IlEnt *e = &t[ilList[ilCur]];
+        TF(12, 32, 0.5f, 296, cGold, "%s", e->a);
+        if (e->b[0]) TF(12, 56, 0.4f, 296, cCyan, "%s", e->b);
+        if (e->c[0]) wtWrap(12, 80, 296, 0.4f, cText, e->c);
+    }
+    TF(4, 214, 0.32f, 312, cDim, "up/down: choose   left/right: jump 8   X: game   B: back");
+}
+static void ilInput(u32 down, u32 rep) {
+    if (rep & KEY_DOWN) { ilCur++; if (ilCur < ilN && ilIsHdr(ilList[ilCur])) ilCur++; }
+    if (rep & KEY_UP) { ilCur--; if (ilCur > 0 && ilIsHdr(ilList[ilCur])) ilCur--; }
+    if (rep & KEY_RIGHT) ilCur += 8;
+    if (rep & KEY_LEFT) ilCur -= 8;
+    if (down & KEY_X) { ilOver = ilGmask() == 1 ? 2 : 1; ilBuild(); ilCur = 0; ilScr = 0; }
+    ilFix();
+}
+static const IlEnt ilGiftT[] = {
+    { "#First partner and gifts", "", "", 3 },
+    { "Turtwig, Chimchar or Piplup", "Lv 5", "Professor Rowan's suitcase at Lake Verity. Pick one as your first partner.", 3 },
+    { "Eevee", "Lv 5", "Bebe in Hearthome City gives it to you once you have the National Dex.", 1 },
+    { "Eevee", "Lv 20", "Bebe in Hearthome City. You do not need the National Dex in Platinum.", 2 },
+    { "Happiny (Egg)", "Lv 1", "A Hiker at the west gate of Hearthome City gives you the Egg (Diamond and Pearl only).", 1 },
+    { "Togepi (Egg)", "Lv 1", "Cynthia gives you the Egg after you first beat Jupiter.", 2 },
+    { "Riolu (Egg)", "Lv 1", "Riley gives you the Egg after you get through Iron Island.", 3 },
+    { "Porygon", "Lv 25", "A man in a house behind the Pokemon Center in Veilstone City.", 2 },
+    { "#Caught as events", "", "", 3 },
+    { "Drifloon", "Lv 22", "Valley Windworks, every Friday after you first beat Mars.", 1 },
+    { "Drifloon", "Lv 15", "Valley Windworks, every Friday after you first beat Mars.", 2 },
+    { "Rotom", "Lv 15", "Old Chateau, at night, once you have the National Dex.", 1 },
+    { "Rotom", "Lv 20", "Old Chateau, at night. No National Dex needed in Platinum.", 2 },
+    { "Spiritomb", "Lv 25", "Hallowed Tower, after you place the Odd Keystone and talk to 32 people in the Underground.", 3 },
+    { "#Legendary Pokemon", "", "", 3 },
+    { "Uxie, Mesprit, Azelf", "Lv 50", "Lake Acuity, Lake Verity and Lake Valor. In Diamond and Pearl after Team Galactic is beaten and you face Dialga or Palkia; in Platinum after Distortion World. Mesprit roams Sinnoh after you talk to it.", 3 },
+    { "Dialga or Palkia", "Lv 47", "Spear Pillar: Dialga in Diamond, Palkia in Pearl, after you beat Cyrus.", 1 },
+    { "Dialga or Palkia", "Lv 70", "Spear Pillar after you enter the Hall of Fame, talk to Cynthia's Grandmother and get the Adamant Orb (Dialga) or Lustrous Orb (Palkia).", 2 },
+    { "Giratina", "Lv 70", "The last room of Turnback Cave, once you have the National Dex.", 1 },
+    { "Giratina", "Lv 47", "Platinum: Origin Forme in Distortion World, or Altered Forme in Turnback Cave if you did not catch the Origin Forme.", 2 },
+    { "Heatran", "Lv 70", "Stark Mountain, after Buck returns the Magma Stone.", 1 },
+    { "Regigigas", "Lv 70", "Snowpoint Temple. Regirock, Regice and Registeel must be in your party and you need the National Dex.", 1 },
+    { "Cresselia", "Lv 50", "Fullmoon Island, after the National Dex and the Lunar Wing quest from the sailor in Canalave City. It roams afterwards.", 1 },
+};
+static const IlEnt ilTutT[] = {
+    { "#Route 228, house", "free", "", 3 },
+    { "Frenzy Plant, Blast Burn, Hydro Cannon", "free", "Starter Pokemon only. Which of the three it teaches depends on your game: Frenzy Plant in Diamond, Pearl and Platinum, Blast Burn and Hydro Cannon in Platinum.", 3 },
+    { "#Route 210, house up the stairs", "free", "", 3 },
+    { "Draco Meteor", "free", "Dragon-type Pokemon with maximum happiness only.", 3 },
+    { "#Platinum: Route 212, house", "", "A Hiker in the middle of the route.", 2 },
+    { "Air Cutter", "4 Blue, 2 Red, 2 Green shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Dive", "4 Blue, 2 Red, 2 Yellow shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Fire Punch", "6 Blue, 2 Red shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Fury Cutter", "8 Blue shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Ice Punch", "6 Blue, 2 Red shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Icy Wind", "6 Blue, 2 Green shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Knock Off", "4 Blue, 4 Red shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Ominous Wind", "6 Blue, 2 Green shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Sucker Punch", "6 Blue, 2 Yellow shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Trick", "4 Blue, 4 Yellow shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Thunderpunch", "6 Blue, 2 Red shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Vacuum Wave", "4 Blue, 2 Red, 2 Green shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "Zen Headbutt", "4 Blue, 4 Yellow shards", "Platinum: Route 212, house. Each move costs 8 shards in total.", 2 },
+    { "#Platinum: Snowpoint City, house", "", "A Hiker in a house in the north east of the city.", 2 },
+    { "Helping Hand", "2 Red, 4 Yellow, 2 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Last Resort", "8 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Magnet Rise", "2 Blue, 4 Yellow, 2 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Snore", "2 Red, 4 Yellow, 2 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Spite", "8 Yellow shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Swift", "2 Red, 2 Yellow, 4 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Synthesis", "2 Yellow, 6 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "Uproar", "6 Yellow, 2 Green shards", "Platinum: Snowpoint City, house. Each move costs 8 shards in total.", 2 },
+    { "#Platinum: Survival Area, house", "", "A Hiker in a house on the upper level. Rock Climb the first wall on Route 226, then go west.", 2 },
+    { "Ancientpower", "6 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Aqua Tail", "6 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Bounce", "4 Red, 2 Yellow, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Earth Power", "6 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Endeavor", "4 Red, 4 Yellow shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Gastro Acid", "4 Red, 2 Yellow, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Gunk Shot", "2 Blue, 4 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Heat Wave", "2 Blue, 4 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Iron Defense", "2 Blue, 4 Red, 2 Yellow shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Iron Head", "6 Red, 2 Yellow shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Mud-Slap", "4 Blue, 4 Red shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Outrage", "6 Red, 2 Yellow shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Rollout", "2 Blue, 4 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Seed Bomb", "4 Red, 4 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Signal Beam", "2 Blue, 2 Red, 2 Yellow, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Superpower", "8 Red shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+    { "Twister", "6 Red, 2 Green shards", "Platinum: Survival Area, house. Each move costs 8 shards in total.", 2 },
+};
+static int ilAuto(void) { return sprPt ? 2 : 1; }
+static const char *ilGname(int gm) { return gm == 2 ? "Platinum" : "Diamond / Pearl"; }
+static const IlEnt *ilTab(int *n) { if (ilKind) { *n = (int)(sizeof ilTutT / sizeof ilTutT[0]); return ilTutT; } *n = (int)(sizeof ilGiftT / sizeof ilGiftT[0]); return ilGiftT; }
 /* ---- Daily and weekly events (Platinum scripts); ticks reset each day (all-week events) or each week (single-day events) ---- */
 typedef struct { const char *name, *where, *desc; unsigned char mask; } DyEv;
 #define DY_ALL 0x7F
@@ -4614,7 +4754,7 @@ static void ctInput(u32 down, u32 rep) {
 }
 static int tlCat = -1, tlCatSel = 0;   /* Companion tools: -1 = category menu, else the group shown */
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; tlCat = -1; }
-static const signed char tlItems[] = { 100, 0, 5, 8, 7, 101, 1, 6, 102, 3, 4 };
+static const signed char tlItems[] = { 100, 0, 5, 8, 7, 9, 10, 101, 1, 6, 102, 3, 4 };
 #define TL_ITEMS ((int)(sizeof tlItems / sizeof tlItems[0]))
 static const char *const tlGroup[3] = { "Reference", "Your game", "Sound" };
 static int tlListScr = 0;
@@ -4677,6 +4817,7 @@ static void drawToolsTop(void) {
     if (tlSub == 6) { drawTmTop(); return; }
     if (tlSub == 7) { drawPrTop(); return; }
     if (tlSub == 9) { drawCtTop(); return; }
+    if (tlSub == 10 || tlSub == 11) { ilDrawTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     C2D_DrawRectSolid(0, 26, Z_ROW, 400, 17, cDark);
@@ -4693,7 +4834,7 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 9 ? "CONTESTS" : tlSub == 7 ? "PROGRESS" : tlSub == 6 ? "TMs AND HMs" : tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 11 ? "MOVE TUTORS" : tlSub == 10 ? "GIFTS AND EVENTS" : tlSub == 9 ? "CONTESTS" : tlSub == 7 ? "PROGRESS" : tlSub == 6 ? "TMs AND HMs" : tlSub == 5 ? "MUSIC EXPLORER" : tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
     if (tlSub == 3) { drawMvBottom(); return; }
     if (tlSub == 4) { drawCryBottom(); return; }
@@ -4701,6 +4842,7 @@ static void drawToolsBottom(void) {
     if (tlSub == 6) { drawTmBottom(); return; }
     if (tlSub == 7) { drawPrBottom(); return; }
     if (tlSub == 9) { drawCtBottom(); return; }
+    if (tlSub == 10 || tlSub == 11) { ilDrawBottom(); return; }
     if (!tlSub) { tlListDraw(); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -4730,7 +4872,7 @@ static void toolsInput0(u32 down, u32 rep) {
         if (down & KEY_B) { tlCat = -1; return; }
         if (rep & KEY_DOWN) tlListMove(1);
         if (rep & KEY_UP) tlListMove(-1);
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { tlSub = 0; tlOpen = 0; dxOpenScreen(); dxToolsRet = 1; if (dxBin) { dxAux = 1; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); tmPrep(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 10) ilOpen(0); if (tlSub == 11) ilOpen(1); if (tlSub == 2) dyLoad(); if (tlSub == 3) { tlSub = 0; tlOpen = 0; dxOpenScreen(); dxToolsRet = 1; if (dxBin) { dxAux = 1; dxAuxId = 0; dxCur = 0; dxPgScr = 0; dxBuildAux(); } } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } if (tlSub == 5) { cryLoadCfg(); musOpenScreen(); } if (tlSub == 6) { dxLoad(); tmFix(); tmPrep(); } if (tlSub == 7) wtLoad(); if (tlSub == 8) { tlSub = 0; if (!mpLoad()) statusMsg = ioMsg; else { tlOpen = 0; mpOpen = 1; mpMap = -1; mpHistN = 0; mpRetTools = 2; fnBuildList(); } } if (tlSub == 9) { ctCur = 0; ctBuild(); } }
         if (down & KEY_TOUCH) {
             touchPosition t; hidTouchRead(&t);
             int k = tlListScr + (int)((t.py - 27) / 18.5f);
@@ -4746,6 +4888,7 @@ static void toolsInput0(u32 down, u32 rep) {
     if (tlSub == 6) { tmInput(down, rep); return; }
     if (tlSub == 7) { if (down & KEY_B) tlSub = 0; return; }
     if (tlSub == 9) { ctInput(down, rep); return; }
+    if (tlSub == 10 || tlSub == 11) { if (down & KEY_B) tlSub = 0; else ilInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
