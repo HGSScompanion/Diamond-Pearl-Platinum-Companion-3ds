@@ -1,3 +1,6 @@
+Version 1.3.8
+- Fixed the build warnings (unused function, TM list text length).
+
 Version 1.3.7
 - TMs and HMs: the top list says Renewable or Not renewable next to each move. The bottom screen lists where to get the selected one: Game Corner and Battle Frontier prices, shops, item balls, hidden items and gifts.
 

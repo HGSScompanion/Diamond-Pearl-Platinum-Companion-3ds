@@ -4348,7 +4348,7 @@ static void tmDetail(int k) {
     for (int i = 0; i != nmr; i++) {
         if (tmRowN >= 16) { tmRowMore++; continue; }
         const char *w = mr[i].r, *lead = !strcmp(w, "sold here") ? "Shop: " : !strcmp(w, "gift") ? "Gift: " : !strcmp(w, "hidden") ? "Hidden item: " : !strcmp(w, "berry tree") ? "Berry tree: " : "Item ball: ";
-        snprintf(tmRow[tmRowN++], sizeof tmRow[0], "%s%s", lead, mr[i].l);
+        snprintf(tmRow[tmRowN++], sizeof tmRow[0], "%s%.40s", lead, mr[i].l);
     }
     nmr = save;
 }
@@ -4875,7 +4875,7 @@ static void drawAboutBottom(void) {
     TC(160, 3, 0.5f, cText, "ABOUT");
     TC(160, 110, 0.4f, cDim, "Press B to go back");
 }
-static void unusedKeep(void) { (void)homeScr; (void)mvLoad; (void)tlScr; }
+static void unusedKeep(void) { (void)homeScr; (void)mvLoad; (void)tlScr; (void)wrStep; }
 
 
 /* ----- Themes: the colour accent follows the game you play (Settings can pin one) ----- */
