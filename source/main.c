@@ -1877,10 +1877,10 @@ static void drawDexAuxTop(void) {
             T(86, 66, 0.45f, cText, "%s", m[1] == 0 ? "Physical" : m[1] == 1 ? "Special" : "Status");
             { char pw[8], ac[8]; if (m[2]) snprintf(pw, sizeof pw, "%d", m[2]); else snprintf(pw, sizeof pw, "-"); if (m[3]) snprintf(ac, sizeof ac, "%d", m[3]); else snprintf(ac, sizeof ac, "-");
               T(12, 90, 0.45f, cText, "Power %s   Accuracy %s   PP %d", pw, ac, m[4]); }
-            dxDrawWrap(12, 116, 0.45f, cDim, dxFlvTxt(2, id), 58, 5);
+            dxDrawWrap(12, 116, 0.45f, cDim, dxFlvTxt(2, id), 58, 4); { const char *fn = fieldNote(1, moveNames[id]); if (fn) { T(12, 178, 0.4f, cGold, "Outside battle"); dxDrawWrap(12, 192, 0.42f, cText, fn, 62, 2); } }
         } else if (dxAux == 3 && id > 0 && id < (NABIL + 1)) {
             T(12, 34, 0.7f, cGold, "%s", abilityNames[id]);
-            dxDrawWrap(12, 76, 0.5f, cText, dxFlvTxt(3, id), 52, 5);
+            dxDrawWrap(12, 76, 0.5f, cText, dxFlvTxt(3, id), 52, 4); { const char *fn = fieldNote(3, abilityNames[id]); if (fn) { T(12, 156, 0.4f, cGold, "Outside battle"); dxDrawWrap(12, 170, 0.42f, cText, fn, 62, 3); } }
         }
     } else for (int i = 0; i != dxTopN; i++) TF(12, 38 + (float)i * 22, i ? 0.5f : 0.65f, 376, i ? cText : cGold, "%s", dxTopL[i]);
 }
