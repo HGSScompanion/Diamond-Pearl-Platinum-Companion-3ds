@@ -3892,10 +3892,11 @@ static void toolsInput(u32 down, u32 rep) {
     if (brCur >= brScr + 8) brScr = brCur - 7;
 }
 
-#define HOME_ROWS 8
-static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Companion tools", "Game save info", "Save data", "About this app", "Exit app" };
-static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Berries and more helpers", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "What this app is and where its data comes from", "Close the app" };
-static int homeScr = 0, aboutOpen = 0, saveOpen = 0;
+#define HOME_ROWS 9
+static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Companion tools", "Game save info", "Save data", "Settings", "About this app", "Exit app" };
+static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Berries and more helpers", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "Auto-import, sounds, volumes, pictures", "What this app is and where its data comes from", "Close the app" };
+static int homeScr = 0, aboutOpen = 0, saveOpen = 0, setOpen = 0, setCur = 0;
+static void setOpenIt(void);
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
     else if (r == 1) { mpOpenIt(); if (mpOpen) homeOpen = 0; }
@@ -3903,7 +3904,8 @@ static void homeAct(int r) {
     else if (r == 3) { toolsOpenIt(); homeOpen = 0; }
     else if (r == 4) { homeOpen = 0; gOpenInfo(); }
     else if (r == 5) { saveOpen = 1; homeOpen = 0; }
-    else if (r == 6) { aboutOpen = 1; homeOpen = 0; }
+    else if (r == 6) { setOpenIt(); homeOpen = 0; }
+    else if (r == 7) { aboutOpen = 1; homeOpen = 0; }
     else quitReq = 1;
 }
 static void drawHomeTop(void) {
@@ -3911,10 +3913,10 @@ static void drawHomeTop(void) {
     C2D_SceneBegin(topT); curScrW = 400;
     headerBar(25);
     T(8, 1, 0.7f, cText, "HOME");
+    TR(392, 5, 0.5f, cText, "v" APP_VERSION);
     TC(200, 40, 0.75f, cGold, "Diamond, Pearl and Platinum");
     TC(200, 66, 0.75f, cGold, "Companion");
     TC(200, 108, 0.4f, cDim, "Pokedex  -  stats  -  moves  -  where to find every Pokemon");
-    TC(200, 150, 0.36f, cDim, "Version " APP_VERSION);
     if (toastT > 0) {
         C2D_DrawRectSolid(40, 190, Z_ROW, 320, 40, cPanel);
         TC(200, 193, 0.42f, cGold, toastA);
@@ -4062,6 +4064,67 @@ static void drawAboutBottom(void) {
 }
 static void unusedKeep(void) { (void)homeScr; }
 
+
+/* ----- Settings ----- */
+#define SET_ROWS 6
+static const char *const setLbl[SET_ROWS] = { "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Pictures", "Read a save (cartridge / SD file)" };
+static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
+static void setVal(int r, char *o, size_t n) {
+    switch (r) {
+    case 0: snprintf(o, n, "%s", autoSync ? "ON" : "OFF"); break;
+    case 1: snprintf(o, n, "%s", cryOn ? "ON" : "OFF"); break;
+    case 2: snprintf(o, n, "%d / 10", cryVol); break;
+    case 3: snprintf(o, n, "%d / 10", musVol); break;
+    case 4: snprintf(o, n, "%s", sprPt ? "Platinum" : "Diamond/Pearl"); break;
+    default: o[0] = 0;
+    }
+}
+static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, next, open) */
+    if (r == 0) { autoSync = !autoSync; autoSave(); statusMsg = autoSync ? "The cartridge is read when the app starts" : "Auto-import is off"; }
+    else if (r == 1) { cryOn = !cryOn; crySaveCfg(); }
+    else if (r == 2) { cryVol = dir ? cryVol + dir : (cryVol + 1) % 11; if (cryVol < 0) cryVol = 0; if (cryVol > 10) cryVol = 10; crySaveCfg(); cryLast = 0; cryWant = 25; }
+    else if (r == 3) { musVol = dir ? musVol + dir : (musVol + 1) % 11; if (musVol < 0) musVol = 0; if (musVol > 10) musVol = 10; crySaveCfg(); }
+    else if (r == 4) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); }
+    else if (r == 5) { setOpen = 0; saveOpen = 1; }
+}
+static void drawSetTop(void) {
+    C2D_TargetClear(topT, cBg);
+    C2D_SceneBegin(topT); curScrW = 400;
+    headerBar(25);
+    T(8, 1, 0.7f, cText, "SETTINGS");
+    TC(200, 40, 0.6f, cGold, "Diamond, Pearl and Platinum Companion");
+    TC(200, 66, 0.42f, cText, "Version " APP_VERSION);
+    TC(200, 100, 0.38f, cDim, "Up/Down: choose   Left/Right: change   A: toggle");
+    TC(200, 120, 0.38f, cDim, "Pictures picks which game's Pokemon pictures to show.");
+    TC(200, 140, 0.38f, cDim, "The app never writes anything to your save.");
+    if (svGen) { char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm); TC(200, 176, 0.45f, cText, "Save loaded: %s (%s)", nm, svGame ? "Platinum" : "Diamond / Pearl"); }
+    else TC(200, 176, 0.42f, cDim, "No game save loaded yet.");
+}
+static void drawSetBottom(void) {
+    C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
+    TC(160, 3, 0.5f, cText, "SETTINGS");
+    for (int r = 0; r != SET_ROWS; r++) {
+        float y = 30.0f + r * 30;
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 27, r == setCur ? cCursor : cPanel);
+        TF(18, y + 5, 0.42f, 190, cText, "%s", setLbl[r]);
+        char v[32]; setVal(r, v, sizeof v);
+        TRF(302, y + 5, 0.42f, 110, cGold, "%s", v);
+    }
+    if (statusMsg[0]) TF(10, 214, 0.36f, 300, cGold, "%s", statusMsg);
+    else TC(160, 218, 0.32f, cDim, "B: back");
+}
+static void setInput(u32 down, u32 rep) {
+    if (down & KEY_B) { setOpen = 0; homeOpen = 1; return; }
+    if (rep & KEY_DOWN) setCur = (setCur + 1) % SET_ROWS;
+    if (rep & KEY_UP) setCur = (setCur + SET_ROWS - 1) % SET_ROWS;
+    if (down & KEY_A) setChange(setCur, 0);
+    if (down & KEY_RIGHT) setChange(setCur, 1);
+    if (down & KEY_LEFT) setChange(setCur, -1);
+    if (down & KEY_TOUCH) {
+        touchPosition t; hidTouchRead(&t);
+        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 30 + r * 30 && t.py < 57 + r * 30) { setCur = r; setChange(r, 0); }
+    }
+}
 int main(void) {
     gfxInitDefault();
     romfsInit();
@@ -4084,7 +4147,7 @@ int main(void) {
         u32 rep  = repeatKeys(down, hidKeysHeld());
         if (toastT > 0) toastT--;
         if (firstOpen) { firstInput(down); }
-        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; homeOpen = 1; }
+        else if ((down & KEY_START) && !homeOpen) { dxOpen = 0; dxFromSave = 0; dxSave = 0; aboutOpen = 0; saveOpen = 0; gOpen = 0; gDet = 0; mpOpen = 0; wtOpen = 0; tlOpen = 0; setOpen = 0; homeOpen = 1; }
         if (quitReq) break;
         if (firstOpen) { }
         else if (homeOpen) homeInput(down, rep);
@@ -4092,6 +4155,7 @@ int main(void) {
         else if (wtOpen) walkInput(down, rep);
         else if (tlOpen) toolsInput(down, rep);
         else if (gOpen) gameInput(down, rep);
+        else if (setOpen) setInput(down, rep);
         else if (saveOpen) saveInput(down);
         else if (aboutOpen) { if (down & (KEY_B | KEY_A)) { aboutOpen = 0; homeOpen = 1; } }
         else if (dxOpen) dexInput(down, rep);
@@ -4103,6 +4167,7 @@ int main(void) {
         else if (wtOpen) drawWalkTop();
         else if (tlOpen) drawToolsTop();
         else if (gOpen) drawGameTop();
+        else if (setOpen) drawSetTop();
         else if (saveOpen) drawSaveTop();
         else if (aboutOpen) drawAboutTop();
         else drawDexTop();
@@ -4112,6 +4177,7 @@ int main(void) {
         else if (wtOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawWalkBottom(); }
         else if (tlOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawToolsBottom(); }
         else if (gOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawGameBottom(); }
+        else if (setOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSetBottom(); }
         else if (saveOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawSaveBottom(); }
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
         else { C2D_TargetClear(botT, cBg2); C2D_SceneBegin(botT); curScrW = 320; drawDexBottom(); }

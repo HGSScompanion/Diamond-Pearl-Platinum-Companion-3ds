@@ -1,3 +1,7 @@
+1.2.0
+- Settings on the main menu: auto-import, Pokemon cries, cry and music volume, which game's pictures to show, and a shortcut to read a save.
+- The version number shows in the top right of the main menu.
+
 1.1.9
 - New app icon and banner (a diamond gem and a pearl).
 
