@@ -1,3 +1,6 @@
+1.1.1
+- Companion tools: new Daily and weekly events (from the Platinum scripts). Today shows the daily gifts, berries and battles plus anything that belongs to this weekday (Julia's Ribbon, Friday Drifloon, weekend rival). This Week lists the weekday-only events. Each has a tick box: daily ticks clear every day, weekday ticks every week. A shows where and what.
+
 1.1.0
 - New HOME entry Companion tools, starting with Berries: all 64 berries with hours to grow, hours per stage, size, firmness, soil drying, flavors, smoothness and Natural Gift type and power (from the Platinum item data). Y sorts by item number or by growing time.
 

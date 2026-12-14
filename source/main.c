@@ -3148,12 +3148,122 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 1
-static const char *const tlName[TOOLS_N] = { "Berries" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift" };
+#define TOOLS_N 2
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
+}
+/* ---- Daily and weekly events (Platinum scripts); ticks reset each day (all-week events) or each week (single-day events) ---- */
+typedef struct { const char *name, *where, *desc; unsigned char mask; } DyEv;
+#define DY_ALL 0x7F
+static const DyEv dyEv[] = {
+    { "Berry: Route 208 house", "Route 208, house of the Berry Master", "Talk to the Berry Master's wife once a day for a random berry (Cheri to Tamato).", DY_ALL },
+    { "Berry: Floaroma flower shop", "Floaroma Town, Flower Shop", "A random berry each day: Cheri, Chesto, Pecha, Rawst or Aspear.", DY_ALL },
+    { "Berry: Pastoria SW house", "Pastoria City, southwest house", "A random type-resist berry (Occa and friends) each day.", DY_ALL },
+    { "Route 221 house: level of the day", "Route 221, house", "Show a Pokemon of the level the owner asks for. Rewards come in turn: Black Belt, Expert Belt, Focus Sash.", DY_ALL },
+    { "Great Ball: Celestic Pokemon Center", "Celestic Town, Pokemon Center", "Talk to the person in the Pokemon Center for a free Great Ball each day.", DY_ALL },
+    { "Random shard: Great Marsh", "Great Marsh, area 6 lookout house", "A Red, Blue, Yellow or Green Shard each day.", DY_ALL },
+    { "Massage: Veilstone SW house", "Veilstone City, southwest house", "A free massage raises a Pokemon's friendship. Once a day.", DY_ALL },
+    { "Spa treatment: Ribbon Syndicate", "Resort Area, Ribbon Syndicate 2F", "One spa treatment a day raises your party's friendship.", DY_ALL },
+    { "Pokemon News Press assignment", "Solaceon Town, Pokemon News Press", "Do the day's request for a prize, such as a Poke Ball type or a Heart Scale.", DY_ALL },
+    { "Lucky Number lottery", "Jubilife TV, 1F", "Check the Lucky Number once a day. Matching digits win Ultra Ball, PP Up, Exp. Share, Max Revive or Master Ball.", DY_ALL },
+    { "Trophy Garden Pokemon", "Pokemon Mansion office (Route 212), Mr. Backlot", "After the National Dex, Mr. Backlot adds a Pokemon to the Trophy Garden each day.", DY_ALL },
+    { "Rotom: Old Chateau TV", "Old Chateau, back middle west room", "The TV can be battled once a day (Rotom, after the Old Chateau events).", DY_ALL },
+    { "Daily Pokemon Center trainers", "Snowpoint, Fight Area, Hearthome, Eterna, Resort Area, Pastoria", "Grace, Tevin and Kinsey, Lee, Roxy and Oli, Ariel and Arturo can each be battled once a day.", DY_ALL },
+    { "Backdrop: Global Terminal", "Global Terminal 1F, needs a Fashion Case", "Pick up a free Pokemon Contest backdrop once a day.", DY_ALL },
+    { "Julia: Smile Ribbon", "Sunyshore City, northeast house", "Julia gives a Ribbon to your lead Pokemon for the day's story. Sunday's is the Smile Ribbon.", 1 << 0 },
+    { "Julia: Alert Ribbon", "Sunyshore City, northeast house", "Monday's story gives the Alert Ribbon to your lead Pokemon.", 1 << 1 },
+    { "Julia: Shock Ribbon", "Sunyshore City, northeast house", "Tuesday's story gives the Shock Ribbon to your lead Pokemon.", 1 << 2 },
+    { "Julia: Downcast Ribbon", "Sunyshore City, northeast house", "Wednesday's story gives the Downcast Ribbon to your lead Pokemon.", 1 << 3 },
+    { "Julia: Careless Ribbon", "Sunyshore City, northeast house", "Thursday's story gives the Careless Ribbon to your lead Pokemon.", 1 << 4 },
+    { "Julia: Relax Ribbon", "Sunyshore City, northeast house", "Friday's story gives the Relax Ribbon to your lead Pokemon.", 1 << 5 },
+    { "Julia: Snooze Ribbon", "Sunyshore City, northeast house", "Saturday's story gives the Snooze Ribbon to your lead Pokemon.", 1 << 6 },
+    { "Drifloon at Valley Windworks", "Valley Windworks, outside", "Fridays only, once the Windworks story is done: a Drifloon waits outside to be battled.", 1 << 5 },
+    { "Rival battle: Survival Area", "Survival Area, your rival", "On Saturdays and Sundays your rival battles you in the Survival Area.", (1 << 0) | (1 << 6) },
+};
+#define DY_N ((int)(sizeof dyEv / sizeof dyEv[0]))
+static const char *const dyDay[7] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static unsigned char dyTick[DY_N];
+static int dyTab = 0, dyCur = 0, dyScr = 0, dyList[DY_N], dyN = 0, dyWday = 0;
+static long dyDayKey = 0, dyWeekKey = 0;
+#define DY_FILE SAVE_DIR "/daily.cfg"
+static void dyNow(void) {
+    time_t t = time(NULL); struct tm *lt = localtime(&t);
+    if (!lt) { dyWday = 0; dyDayKey = 0; dyWeekKey = 0; return; }
+    dyWday = lt->tm_wday; dyDayKey = (long)(lt->tm_year + 1900) * 400 + lt->tm_yday; dyWeekKey = dyDayKey - lt->tm_wday;
+}
+static void dySave(void) {
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(DY_FILE, "wb");
+    if (!f) return;
+    fprintf(f, "%ld %ld\n", dyDayKey, dyWeekKey);
+    for (int i = 0; i != DY_N; i++) fputc(dyTick[i] ? '1' : '0', f);
+    fclose(f);
+}
+static void dyBuild(void) {
+    dyN = 0;
+    for (int i = 0; i != DY_N; i++) {
+        int all = dyEv[i].mask == DY_ALL;
+        if (dyTab == 0 ? (dyEv[i].mask >> dyWday) & 1 : !all) dyList[dyN++] = i;
+    }
+    if (dyCur >= dyN) dyCur = dyN - 1;
+    if (dyCur < 0) dyCur = 0;
+    if (dyCur < dyScr) dyScr = dyCur;
+    if (dyCur >= dyScr + 8) dyScr = dyCur - 7;
+    if (dyScr < 0) dyScr = 0;
+}
+static void dyLoad(void) {
+    memset(dyTick, 0, sizeof dyTick);
+    dyNow();
+    FILE *f = fopen(DY_FILE, "rb");
+    if (f) {
+        long d = 0, w = 0; char b[DY_N + 8];
+        if (fscanf(f, "%ld %ld", &d, &w) == 2 && fgetc(f) == '\n') {
+            size_t n = fread(b, 1, sizeof b, f);
+            for (size_t i = 0; i < n && i < (size_t)DY_N; i++) {
+                int all = dyEv[i].mask == DY_ALL;
+                if (b[i] == '1' && (all ? d == dyDayKey : w == dyWeekKey)) dyTick[i] = 1;
+            }
+        }
+        fclose(f);
+    }
+    dyTab = 0; dyCur = dyScr = 0; dyBuild();
+}
+static void drawDailyTop(void) {
+    T(8, 1, 0.6f, cText, "%s", dyTab == 0 ? "TODAY" : "THIS WEEK");
+    TR(392, 6, 0.4f, cDim, "%s", dyDay[dyWday]);
+    for (int i = 0; i != 8 && dyScr + i < dyN; i++) {
+        int k = dyScr + i, e = dyList[k]; float y = 30.0f + i * 25;
+        if (k == dyCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        TF(10, y, 0.5f, 330, dyTick[e] ? cGC : cText, "%s", dyEv[e].name);
+        if (dyTab == 1) {
+            int m = dyEv[e].mask, d = 0; while (!((m >> d) & 1)) d++;
+            TRF(350, y, 0.4f, 70, cDim, "%s", dyDay[d]);
+        }
+        TRF(392, y, 0.45f, 40, dyTick[e] ? cGC : cDim, "%s", dyTick[e] ? "[x]" : "[ ]");
+    }
+    if (!dyN) TC(200, 100, 0.45f, cDim, "Nothing here.");
+}
+static void drawDailyBottom(void) {
+    if (dyN) {
+        const DyEv *e = &dyEv[dyList[dyCur]];
+        TF(12, 32, 0.5f, 296, cGold, "%s", e->name);
+        TF(12, 56, 0.38f, 296, cCyan, "%s", e->where);
+        wtWrap(12, 80, 296, 0.4f, cText, e->desc);
+    }
+    TC(160, 176, 0.34f, cDim, dyTab == 0 ? "Ticks clear every day" : "Ticks clear every week");
+    TC(160, 190, 0.34f, cDim, "A: tick / untick   L/R: Today / This week");
+    TC(160, 206, 0.34f, cDim, "B: back");
+}
+static void dailyInput(u32 down, u32 rep) {
+    if (down & KEY_B) { tlSub = 0; return; }
+    if (down & (KEY_L | KEY_R)) { dyTab = !dyTab; dyCur = dyScr = 0; }
+    if (rep & KEY_DOWN) dyCur++;
+    if (rep & KEY_UP) dyCur--;
+    dyBuild();
+    if ((down & KEY_A) && dyN) { int e = dyList[dyCur]; dyTick[e] = !dyTick[e]; dySave(); }
 }
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
@@ -3170,6 +3280,7 @@ static void drawToolsTop(void) {
         }
         return;
     }
+    if (tlSub == 2) { drawDailyTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -3181,7 +3292,8 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    if (tlSub == 2) { drawDailyBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -3202,10 +3314,11 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
+    if (tlSub == 2) { dailyInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
