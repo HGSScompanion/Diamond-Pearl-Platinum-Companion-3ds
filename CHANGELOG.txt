@@ -1,3 +1,6 @@
+Version 1.3.1
+- The item finder now groups items by category (Balls, Battle items, Berries, Items, Key items, Mail, Medicine, TMs and HMs), with the categories and the items inside each in alphabetical order.
+
 Version 1.3.0
 - Map data now opens on the game's simplified Sinnoh Town Map. Pick a place with the D-pad, Circle Pad or touch; the top screen shows its name and description from the game's Town Map. Press A to open that place's in-game map with trainers, items, hidden items and doors.
 

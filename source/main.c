@@ -2867,12 +2867,26 @@ static void fnOcc(int map, int want, int *cnt, int build) {
         }
     }
 }
+static const char fnPocket[538] = "3000000000000000066666666666666666666666666666666666666111111111111133333333333333333333333333333333333333333333399999999999999999999993355555555555522222222222222222222222222222222222222222222222222222222222222223333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777744444444444444444444444444444444444444449999999999999999999999999999999999999999999999999999999999999999999999";
 static void fnBuildList(void) {
+    static const char *const catName[9] = { "BALLS", "BATTLE ITEMS", "BERRIES", "ITEMS", "KEY ITEMS", "MAIL", "MEDICINE", "TMs AND HMs", "OTHER" };
     memset(fnId, 0, sizeof fnId); int c = 0;
     for (int i = 0; i != mpNM; i++) fnOcc(i, 0, &c, 0);
     nmr = 0;
-    for (int it = 1; it <= 536; it++) if (fnId[it]) mrAdd(cText, 0, 7, it, 0, 0, itemNames[it], NULL);
-    mpMap = -1; mpFind = 1; mpCur = mpScr = 0; mpFix();
+    for (int cat = 0; cat != 9; cat++) {
+        int ids[540], n = 0;
+        for (int it = 1; it <= 536; it++) if (fnId[it] && (fnPocket[it] == '9' ? 8 : fnPocket[it] - '0') == cat) {
+            int k = n++;
+            while (k > 0 && strcmp(itemNames[ids[k - 1]], itemNames[it]) > 0) { ids[k] = ids[k - 1]; k--; }
+            ids[k] = it;
+        }
+        if (!n) continue;
+        mrAdd(cGold, 1, 0, 0, 0, 0, catName[cat], "%d", n);
+        for (int k = 0; k != n; k++) mrAdd(cText, 0, 7, ids[k], 0, 0, itemNames[ids[k]], NULL);
+    }
+    mpMap = -1; mpFind = 1; mpCur = mpScr = 0;
+    while (mpCur < nmr - 1 && mr[mpCur].hdr) mpCur++;
+    mpFix();
 }
 static void fnBuildPlaces(int it) {
     nmr = 0; int c = 0;
@@ -3216,12 +3230,18 @@ static void drawMapBottom(void) {
 static void mapInput(u32 down, u32 rep) {
     if (mpFind) {
         if (down & KEY_B) { if (mpFind == 2 && mpRetTools == 1) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 6; return; } if (mpFind == 1 && mpRetTools == 2) { mpRetTools = 0; mpFind = 0; mpOpen = 0; tlOpen = 1; tlSub = 0; return; } if (mpFind == 2) fnBuildList(); else { mpFind = 0; mpMap = -1; mpMakeList(); mpCur = mpScr = 0; } return; }
-        if (rep & KEY_DOWN) mpCur++;
-        if (rep & KEY_UP) mpCur--;
-        if ((rep & KEY_RIGHT) || (down & KEY_R)) mpCur += 10;
-        if ((rep & KEY_LEFT) || (down & KEY_L)) mpCur -= 10;
+        int fdir = 0;
+        if (rep & KEY_DOWN) { mpCur++; fdir = 1; }
+        if (rep & KEY_UP) { mpCur--; fdir = -1; }
+        if ((rep & KEY_RIGHT) || (down & KEY_R)) { mpCur += 10; fdir = 1; }
+        if ((rep & KEY_LEFT) || (down & KEY_L)) { mpCur -= 10; fdir = -1; }
         if (mpCur < 0) mpCur = 0;
         if (mpCur >= nmr) mpCur = nmr - 1;
+        if (fdir && mpFind == 1) {
+            while (mpCur >= 0 && mpCur < nmr && mr[mpCur].hdr) mpCur += fdir;
+            if (mpCur < 0) { mpCur = 0; while (mpCur < nmr - 1 && mr[mpCur].hdr) mpCur++; }
+            if (mpCur >= nmr) { mpCur = nmr - 1; while (mpCur > 0 && mr[mpCur].hdr) mpCur--; }
+        }
         mpFix();
         if ((down & KEY_A) && nmr) {
             MRow *r = &mr[mpCur];
