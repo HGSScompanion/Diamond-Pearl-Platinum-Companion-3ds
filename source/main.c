@@ -477,7 +477,7 @@ static void ledFlash(void) {
 }
 #define DEX_FILE "romfs:/pokedex.bin"
 #define DEXSPR_FILE "romfs:/dexspr.bin"
-enum { DX_LIST_ROWS = 8 }; static int dxSel = 1, dxScr = 0, dxDetail = 0, dxPage = 0, dxPgScr = 0, dxSlot = 0, dxTexSlot = -1, dxTexOk = 0;
+enum { DX_LIST_ROWS = 8, DX_ROWS = 8 }; static int dxSel = 1, dxScr = 0, dxDetail = 0, dxPage = 0, dxPgScr = 0, dxSlot = 0, dxTexSlot = -1, dxTexOk = 0;
 
 static u8 *dxBin = NULL;
 
@@ -730,7 +730,7 @@ static const char *dxFlvTxt(int kind, int i) {
 }
 
 /* adds text broken into rows of at most w characters */
-static void dxWrap(u32 col, const char *txt, int w) {
+static void dxWrap(u32 col, const char *txt, int w) { w = w * 19 / 25;
     int n = (int)strlen(txt), p = 0;
     while (p < n) {
         int e = p + w;
@@ -1381,8 +1381,8 @@ static void dxCurFix(void) {
     if (dxCur >= dxN) dxCur = dxN - 1;
     if (dxCur < 0) dxCur = 0;
     if (dxCur < dxPgScr) dxPgScr = dxCur;
-    if (dxCur >= dxPgScr + (dxAux == 1 ? 10 : 11)) dxPgScr = dxCur - (dxAux == 1 ? 9 : 10);
-    int mx = dxN > (dxAux == 1 ? 10 : 11) ? dxN - (dxAux == 1 ? 10 : 11) : 0;
+    if (dxCur >= dxPgScr + (dxAux == 1 ? 7 : DX_ROWS)) dxPgScr = dxCur - (dxAux == 1 ? 6 : DX_ROWS - 1);
+    int mx = dxN > (dxAux == 1 ? 7 : DX_ROWS) ? dxN - (dxAux == 1 ? 7 : DX_ROWS) : 0;
     if (dxPgScr > mx) dxPgScr = mx;
     if (dxPgScr < 0) dxPgScr = 0;
 }
@@ -1841,7 +1841,7 @@ static void drawDexTop(void) {
     TR(390, 184, 0.4f, cText, "Total %d", tot);
 }
 
-static void dxDrawRows0(void); static void dxDrawRows(void) { if (dxAux != 1) { dxDrawRows0(); return; } C2D_DrawRectSolid(0, 27, Z_ROW, 320, 16, cDark); TF(6, 28, 0.36f, 108, cGold, "MOVE"); TF(120, 28, 0.36f, 40, cGold, "TYPE"); TF(162, 28, 0.36f, 46, cGold, "KIND"); TRF(250, 28, 0.36f, 40, cGold, "POWER"); TRF(286, 28, 0.36f, 30, cGold, "ACC"); TRF(314, 28, 0.36f, 24, cGold, "PP"); for (int i = 0; i != 10; i++) { int k = dxPgScr + i; if (k >= dxN) break; const DxRow *r = &dxr[k]; float y = 44.0f + (float)i * 17; char t[16] = "", c[16] = "", pw[8] = "", ac[8] = "", pp[8] = ""; sscanf(r->r, "%15s %15s %7s %7s %7s", t, c, pw, ac, pp); char *q = strstr(pp, "pp"); if (q) *q = 0; C2D_DrawRectSolid(0, y, Z_ROW, 320, 16, k == dxCur ? cCursor : ((i & 1) ? cRow : cPanel)); TF(6, y + 1, 0.38f, 112, r->col, "%s", r->l); TF(120, y + 1, 0.34f, 40, cDim, "%s", t); TF(162, y + 1, 0.34f, 46, cDim, "%s", c); TRF(250, y + 1, 0.36f, 40, cText, "%s", pw); TRF(286, y + 1, 0.36f, 30, cText, "%s", ac); TRF(314, y + 1, 0.36f, 24, cText, "%s", pp); } } static void dxDrawRows0(void) {
+static void dxDrawRows0(void) __attribute__((unused)); static void dxDrawRows(void) { if (dxAux != 1) { for (int i = 0; i != DX_ROWS; i++) { int k = dxPgScr + i; if (k >= dxN) break; const DxRow *r = &dxr[k]; float y = 27.0f + (float)i * 23.5f; float lm = 306, rm = 150; if (r->r[0]) { int a = (int)strlen(r->l), b = (int)strlen(r->r); lm = 304.0f * (float)a / (float)(a + b); if (lm < 40) lm = 40; rm = 304.0f - lm; } C2D_DrawRectSolid(0, y, Z_ROW, 320, 22.5f, k == dxCur ? cCursor : (r->hdr ? cDark : ((i & 1) ? cRow : cPanel))); TF(6, y + 3, 0.5f, lm, r->hdr == 2 ? cCyan : r->hdr ? cGold : r->col, "%s", r->l); if (r->r[0]) TRF(314, y + 4, 0.46f, rm, r->hdr == 2 ? cCyan : r->hdr ? cGold : cDim, "%s", r->r); } return; } C2D_DrawRectSolid(0, 27, Z_ROW, 320, 16, cDark); TF(6, 28, 0.38f, 104, cGold, "MOVE"); TF(112, 28, 0.38f, 50, cGold, "TYPE"); TF(164, 28, 0.38f, 46, cGold, "KIND"); TRF(252, 28, 0.38f, 38, cGold, "POWER"); TRF(284, 28, 0.38f, 30, cGold, "ACC"); TRF(314, 28, 0.38f, 26, cGold, "PP"); for (int i = 0; i != 7; i++) { int k = dxPgScr + i; if (k >= dxN) break; const DxRow *r = &dxr[k]; float y = 44.0f + (float)i * 24; char t[16] = "", c[16] = "", pw[8] = "", ac[8] = "", pp[8] = ""; sscanf(r->r, "%15s %15s %7s %7s %7s", t, c, pw, ac, pp); char *q = strstr(pp, "pp"); if (q) *q = 0; C2D_DrawRectSolid(0, y, Z_ROW, 320, 23, k == dxCur ? cCursor : ((i & 1) ? cRow : cPanel)); TF(6, y + 3, 0.5f, 104, r->col, "%s", r->l); TF(112, y + 4, 0.4f, 50, cDim, "%s", t); TF(164, y + 4, 0.4f, 46, cDim, "%s", c); TRF(252, y + 4, 0.46f, 38, cText, "%s", pw); TRF(284, y + 4, 0.46f, 30, cText, "%s", ac); TRF(314, y + 4, 0.46f, 26, cText, "%s", pp); } } static void dxDrawRows0(void) {
     for (int i = 0; i != 11; i++) {
         int k = dxPgScr + i;
         if (k >= dxN) break;
