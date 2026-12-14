@@ -4077,6 +4077,36 @@ static void toolsInput(u32 down, u32 rep) {
 static const char *const homeName[HOME_ROWS] = { "Pokedex", "Map data", "Walkthrough", "Companion tools", "Game save info", "Save data", "Settings", "About this app", "Exit app" };
 static const char *const homeSub[HOME_ROWS] = { "All 493 Pokemon: stats, moves, where to find them", "Trainers, items, hidden items and doors per map", "Step by step through Sinnoh with progress tracking", "Berries and more helpers", "Trainer, party, boxes, bag, your Pokedex", "Read your cartridge or a save file", "Auto-import, sounds, volumes, pictures", "What this app is and where its data comes from", "Close the app" };
 static int homeScr = 0, aboutOpen = 0, saveOpen = 0, setOpen = 0, setCur = 0;
+#define MARK_CSV SAVE_DIR "/dexmarks.csv"
+static void marksExport(void) {
+    dxMarksLoad();
+    FILE *f = fopen(MARK_CSV, "w");
+    if (!f) { statusMsg = "Could not write dexmarks.csv"; return; }
+    fprintf(f, "number,name,want,team\n");
+    int n = 0;
+    for (int i = 1; i <= NSPEC; i++) if (dxMark[i] & 3) { fprintf(f, "%d,%s,%d,%d\n", i, speciesNames[i - 1], dxMark[i] & 1, (dxMark[i] >> 1) & 1); n++; }
+    fclose(f);
+    snprintf(toastB, sizeof toastB, "Saved %d marks to dexmarks.csv", n); statusMsg = toastB;
+}
+static void marksImport(void) {
+    FILE *f = fopen(MARK_CSV, "r");
+    if (!f) { statusMsg = "No dexmarks.csv in the app folder"; return; }
+    dxMarksLoad();
+    u8 nm[NSPEC + 1]; memset(nm, 0, sizeof nm);
+    char ln[160]; int n = 0;
+    while (fgets(ln, sizeof ln, f)) {
+        int sp, w, t;
+        if (sscanf(ln, "%d", &sp) != 1 || sp < 1 || sp > NSPEC) continue;
+        const char *c = strrchr(ln, ',');
+        if (!c) continue;
+        const char *c2 = c - 1; while (c2 > ln && *c2 != ',') c2--;
+        if (sscanf(c2 + 1, "%d,%d", &w, &t) != 2) continue;
+        nm[sp] = (u8)((w ? 1 : 0) | (t ? 2 : 0)); n++;
+    }
+    fclose(f);
+    memcpy(dxMark, nm, sizeof nm); dxMarksSave();
+    snprintf(toastB, sizeof toastB, "Loaded %d marks from dexmarks.csv", n); statusMsg = toastB;
+}
 static void setOpenIt(void);
 static void homeAct(int r) {
     if (r == 0) { dxOpen = 1; homeOpen = 0; dxOpenScreen(); }
@@ -4258,8 +4288,8 @@ static void unusedKeep(void) { (void)homeScr; }
 
 
 /* ----- Settings ----- */
-#define SET_ROWS 9
-static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)" };
+#define SET_ROWS 11
+static const char *const setLbl[SET_ROWS] = { "Theme", "Text size", "Auto-import at launch", "Pokemon cries in the Pokedex", "Cry volume", "Music volume", "Button sound volume", "Pictures", "Read a save (cartridge / SD file)", "Export Pokedex marks (CSV)", "Import Pokedex marks (CSV)" };
 static void setOpenIt(void) { cryLoadCfg(); setOpen = 1; setCur = 0; statusMsg = ""; }
 static void setVal(int r, char *o, size_t n) {
     switch (r) {
@@ -4284,6 +4314,8 @@ static void setChange(int r, int dir) {      /* dir: +1 / -1 / 0 = A (toggle, ne
     else if (r == 6) { sfxVol = dir ? sfxVol + dir : (sfxVol + 1) % 11; if (sfxVol < 0) sfxVol = 0; if (sfxVol > 10) sfxVol = 10; crySaveCfg(); if (sndOk) sndGen(); }
     else if (r == 7) { sprPt = !sprPt; sprFixed = 1; sprApply(); autoSave(); }
     else if (r == 8) { setOpen = 0; saveOpen = 1; }
+    else if (r == 9) marksExport();
+    else if (r == 10) marksImport();
 }
 static void drawSetTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -4297,19 +4329,19 @@ static void drawSetTop(void) {
     TC(200, 140, 0.38f, cDim, "The app never writes anything to your save.");
     if (svGen) { char nm[24]; g4text(svGen + svTrOff, 8, nm, sizeof nm); TC(200, 176, 0.45f, cText, "Save loaded: %s (%s)", nm, svGame ? "Platinum" : "Diamond / Pearl"); }
     else TC(200, 176, 0.42f, cDim, "No game save loaded yet.");
+    if (statusMsg[0]) TC(200, 210, 0.42f, cGold, "%s", statusMsg);
+    else TC(200, 210, 0.34f, cDim, "B: back   CSV file: pokewalker folder on the SD card");
 }
 static void drawSetBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
     TC(160, 3, 0.5f, cText, "SETTINGS");
     for (int r = 0; r != SET_ROWS; r++) {
-        float y = 28.0f + r * 21;
-        C2D_DrawRectSolid(10, y, Z_ROW, 300, 19, r == setCur ? cCursor : cPanel);
-        TF(18, y + 2, 0.4f, 190, cText, "%s", setLbl[r]);
+        float y = 27.0f + r * 19;
+        C2D_DrawRectSolid(10, y, Z_ROW, 300, 17, r == setCur ? cCursor : cPanel);
+        TF(18, y + 1, 0.4f, 190, cText, "%s", setLbl[r]);
         char v[32]; setVal(r, v, sizeof v);
-        TRF(302, y + 2, 0.4f, 110, cGold, "%s", v);
+        TRF(302, y + 1, 0.4f, 110, cGold, "%s", v);
     }
-    if (statusMsg[0]) TF(10, 220, 0.36f, 300, cGold, "%s", statusMsg);
-    else TC(160, 222, 0.32f, cDim, "B: back");
 }
 static void setInput(u32 down, u32 rep) {
     if (down & KEY_B) { setOpen = 0; homeOpen = 1; return; }
@@ -4320,7 +4352,7 @@ static void setInput(u32 down, u32 rep) {
     if (down & KEY_LEFT) setChange(setCur, -1);
     if (down & KEY_TOUCH) {
         touchPosition t; hidTouchRead(&t);
-        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 28 + r * 21 && t.py < 47 + r * 21) { setCur = r; setChange(r, 0); }
+        for (int r = 0; r != SET_ROWS; r++) if (t.py >= 27 + r * 19 && t.py < 44 + r * 19) { setCur = r; setChange(r, 0); }
     }
 }
 int main(void) {

@@ -1,3 +1,6 @@
+1.2.4
+- Settings can export your Pokedex marks (want to catch / on my team) to dexmarks.csv and import them back.
+
 1.2.3
 - The main menu top screen shows your save summary (name, play time, badges, Pokedex counts) and the next walkthrough step.
 - New Companion tools page: TMs and HMs. All 92 TMs and 8 HMs with their moves; A shows where to find each one on the map.
