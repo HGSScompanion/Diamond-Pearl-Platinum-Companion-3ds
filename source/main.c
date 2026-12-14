@@ -45,7 +45,7 @@ static int dxOpen = 0;
                                 /* standalone Pokedex */
 static void drawDexTop(void), drawDexBottom(void), dexInput(u32 down, u32 rep);
 
-static float curScrW = 400;
+static float curScrW = 400; static void cryHi(int sp);
 
 
 /* D-pad auto-repeat so long lists are quick to scroll. Returns the
@@ -1785,7 +1785,7 @@ static void drawDexTop(void) {
     if (!dxBin) { T(8, 1, 0.7f, cText, "POKEDEX"); TC(200, 110, 0.42f, cDim, "%s", dxErr); return; }
     if (dxAux && dxAux != 5 && dxAux != 6) { drawDexAuxTop(); return; }
     const u8 *r = dxRec(dxSel);
-    T(8, 1, 0.7f, cText, "#%03d  %s", dxSel, dexNameOf(dxSel));
+    T(8, 1, 0.7f, cText, "#%03d  %s", dxSel, dexNameOf(dxSel)); cryHi(dxSel);
     if (dxRegion && dxPosOf(dxSel)) TR(392, 6, 0.45f, cGold, "Sinnoh dex #%03d", dxPosOf(dxSel));
     if ((dxFromSave || dxSave) && svGen) {
         int i0 = dxSel - 1, cg = (svGen[svDexOff + 4 + (i0 >> 3)] >> (i0 & 7)) & 1, sn = (svGen[svDexOff + 4 + 0x40 + (i0 >> 3)] >> (i0 & 7)) & 1;
@@ -3273,9 +3273,9 @@ static const char *const berryFirm[5] = { "Very soft", "Soft", "Hard", "Very har
 
 /* ------------------------------------------------------------------ Companion tools: Berries */
 static int tlOpen = 0, tlSub = 0, tlCur = 0, brCur = 0, brScr = 0, brSort = 0, brIdx[64];
-#define TOOLS_N 3
-static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities" };
-static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does" };
+#define TOOLS_N 4
+static const char *const tlName[TOOLS_N] = { "Berries", "Daily and weekly events", "Moves and abilities", "Pokemon cries" };
+static const char *const tlDesc[TOOLS_N] = { "All 64 berries: hours to grow, size, firmness, flavors, Natural Gift", "Daily gifts, berries and battles, with tick boxes that reset themselves", "Every move and ability: type, power, accuracy, PP and what it does", "Hear the game's own cry for every Pokemon" };
 static void brBuild(void) {
     for (int i = 0; i != NBERRY; i++) brIdx[i] = i;
     if (brSort == 1) for (int i = 1; i < NBERRY; i++) { int v = brIdx[i], j = i - 1; while (j >= 0 && berryTab[brIdx[j]].hrs > berryTab[v].hrs) { brIdx[j + 1] = brIdx[j]; j--; } brIdx[j + 1] = v; }
@@ -3471,6 +3471,158 @@ static void mvInput(u32 down, u32 rep) {
     }
     mvFix();
 }
+
+/* ===================================================================
+   Pokemon cries: romfs:/cries.bin holds one 8 bit wave per species (the game's own cries,
+   built from Platinum's sound data). A cry plays when a Pokemon is highlighted in the Pokedex
+   or the cry explorer (Companion tools). The ndsp sound service starts the first time one plays.
+   =================================================================== */
+#define CRY_FILE "romfs:/cries.bin"
+#define CRY_CFG SAVE_DIR "/cry.cfg"
+typedef struct { u16 sp, rate; u32 off, len; } CryEnt;
+static CryEnt cryEnt[520];
+static int cryOn = 1, cryVol = 7, cryN = 0, cryWant = 0, cryLast = 0, cryReady = 0, cryAlt = 0, cryNdsp = 0;
+static FILE *cryF = NULL;
+static s16 *cryBuf[2] = { NULL, NULL };
+static ndspWaveBuf cryWb[2];
+static u32 cryMax = 0;
+static void cryLoadCfg(void) {
+    FILE *f = fopen(CRY_CFG, "rb");
+    cryOn = 1; cryVol = 7;
+    if (!f) return;
+    int c = fgetc(f), v = fgetc(f);
+    if (c == '0') cryOn = 0;
+    if (v >= '0' && v <= '9') cryVol = v - '0'; else if (v == 'A') cryVol = 10;
+    fclose(f);
+}
+static void crySaveCfg(void) {
+    mkdir(SAVE_ROOT "/3ds", 0777); mkdir(SAVE_DIR, 0777);
+    FILE *f = fopen(CRY_CFG, "wb");
+    if (f) { fputc(cryOn ? '1' : '0', f); fputc(cryVol >= 10 ? 'A' : '0' + cryVol, f); fclose(f); }
+}
+static void cryMix(void) {
+    float mix[12] = { 0 }; mix[0] = mix[1] = fminf(1.0f, cryVol * 0.1f);
+    ndspChnSetMix(3, mix);
+}
+static int cryInit(void) {
+    if (cryReady) return cryReady > 0;
+    cryReady = -1;
+    cryF = fopen(CRY_FILE, "rb");
+    if (!cryF) return 0;
+    unsigned char h[8];
+    if (fread(h, 1, 8, cryF) != 8 || memcmp(h, "PWC1", 4)) { fclose(cryF); cryF = NULL; return 0; }
+    int n = h[4] | (h[5] << 8);
+    if (n < 1 || n > 520) { fclose(cryF); cryF = NULL; return 0; }
+    for (int i = 0; i != n; i++) {
+        unsigned char e[12];
+        if (fread(e, 1, 12, cryF) != 12) { fclose(cryF); cryF = NULL; return 0; }
+        cryEnt[i].sp = (u16)(e[0] | (e[1] << 8)); cryEnt[i].rate = (u16)(e[2] | (e[3] << 8));
+        cryEnt[i].off = (u32)(e[4] | (e[5] << 8) | (e[6] << 16) | ((u32)e[7] << 24));
+        cryEnt[i].len = (u32)(e[8] | (e[9] << 8) | (e[10] << 16) | ((u32)e[11] << 24));
+        if (cryEnt[i].len > cryMax) cryMax = cryEnt[i].len;
+    }
+    cryN = n;
+    if (cryMax == 0 || cryMax > 200000) { fclose(cryF); cryF = NULL; return 0; }
+    if (R_FAILED(ndspInit())) { fclose(cryF); cryF = NULL; return 0; }
+    cryNdsp = 1;
+    for (int b = 0; b != 2; b++) {
+        cryBuf[b] = (s16 *)linearAlloc((size_t)cryMax * 2);
+        if (!cryBuf[b]) { fclose(cryF); cryF = NULL; return 0; }
+    }
+    ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+    ndspChnReset(3);
+    ndspChnSetInterp(3, NDSP_INTERP_LINEAR);
+    ndspChnSetFormat(3, NDSP_FORMAT_MONO_PCM16);
+    cryMix();
+    memset(cryWb, 0, sizeof(cryWb));
+    cryReady = 1;
+    return 1;
+}
+static int cryHas(int sp) {
+    if (!cryInit()) return 0;
+    for (int i = 0; i != cryN; i++) if (cryEnt[i].sp == sp) return 1;
+    return 0;
+}
+static void cryPlay(int sp) {
+    if (!cryInit()) return;
+    int k = -1;
+    for (int i = 0; i != cryN; i++) if (cryEnt[i].sp == sp) { k = i; break; }
+    if (k < 0) return;
+    int b = cryAlt; cryAlt ^= 1;
+    u32 len = cryEnt[k].len;
+    s16 *dst = cryBuf[b];
+    unsigned char tmp[4096];
+    if (fseek(cryF, (long)cryEnt[k].off, SEEK_SET) != 0) return;
+    u32 done = 0;
+    while (done < len) {
+        u32 n = len - done < sizeof(tmp) ? len - done : (u32)sizeof(tmp);
+        if (fread(tmp, 1, n, cryF) != n) return;
+        for (u32 i = 0; i != n; i++) dst[done + i] = (s16)((signed char)tmp[i] * 256);
+        done += n;
+    }
+    DSP_FlushDataCache(dst, len * 2);
+    ndspChnWaveBufClear(3);
+    cryMix();
+    ndspChnSetRate(3, (float)cryEnt[k].rate);
+    memset(&cryWb[b], 0, sizeof(ndspWaveBuf));
+    cryWb[b].data_vaddr = dst; cryWb[b].nsamples = len; cryWb[b].looping = false;
+    ndspChnWaveBufAdd(3, &cryWb[b]);
+}
+static void cryHi(int sp) { if (sp > 0 && cryOn) cryWant = sp; }
+static void cryFrame(void) {
+    if (cryWant != cryLast) { cryLast = cryWant; if (cryWant) cryPlay(cryWant); }
+    cryWant = 0;
+}
+static void cryExit(void) {
+    if (cryReady > 0) {
+        ndspChnWaveBufClear(3);
+        for (int b = 0; b != 2; b++) if (cryBuf[b]) { linearFree(cryBuf[b]); cryBuf[b] = NULL; }
+    }
+    if (cryNdsp) { ndspExit(); cryNdsp = 0; }
+    if (cryF) { fclose(cryF); cryF = NULL; }
+    cryReady = 0;
+}
+static int crCur = 1, crScr = 0;
+static void crFix(void) {
+    if (crCur < 1) crCur = 1;
+    if (crCur > 493) crCur = 493;
+    if (crCur - 1 < crScr) crScr = crCur - 1;
+    if (crCur - 1 >= crScr + 8) crScr = crCur - 8;
+    if (crScr < 0) crScr = 0;
+}
+static void drawCryTop(void) {
+    T(8, 1, 0.6f, cText, "POKEMON CRIES");
+    TR(392, 6, 0.4f, cDim, "%d / 493", crCur);
+    for (int i = 0; i != 8 && crScr + i < 493; i++) {
+        int id = crScr + i + 1; float y = 30.0f + i * 25;
+        if (id == crCur) C2D_DrawRectSolid(2, y - 2, Z_ROW, 396, 24, cCursor);
+        TF(10, y, 0.5f, 300, cText, "#%03d  %s", id, dexNameOf(id));
+    }
+}
+static void drawCryBottom(void) {
+    TC(160, 40, 0.6f, cGold, "%s", dexNameOf(crCur));
+    TC(160, 66, 0.42f, cText, "#%03d", crCur);
+    if (!cryHas(crCur)) TC(160, 100, 0.42f, cDim, "%s", cryF ? "No cry stored for this Pokemon." : "cries.bin is missing from this build.");
+    else TC(160, 100, 0.42f, cGreen, "Playing the cry");
+    TC(160, 130, 0.42f, cText, "Auto-play in Pokedex: %s", cryOn ? "ON" : "OFF");
+    TC(160, 150, 0.42f, cText, "Volume: %d / 10", cryVol);
+    TC(160, 184, 0.34f, cDim, "A: play again   X: auto-play on/off   Y: volume");
+    TC(160, 200, 0.34f, cDim, "Up/Down: 1   Left/Right: 10   L/R: 30   B: back");
+}
+static void cryInput(u32 down, u32 rep) {
+    if (down & KEY_B) { tlSub = 0; return; }
+    int old = crCur;
+    if (rep & KEY_DOWN) crCur++;
+    if (rep & KEY_UP) crCur--;
+    if (rep & KEY_RIGHT) crCur += 10;
+    if (rep & KEY_LEFT) crCur -= 10;
+    if (down & KEY_R) crCur += 30;
+    if (down & KEY_L) crCur -= 30;
+    crFix();
+    if (down & KEY_X) { cryOn = !cryOn; crySaveCfg(); }
+    if (down & KEY_Y) { cryVol = (cryVol + 1) % 11; crySaveCfg(); cryLast = 0; cryWant = crCur; }
+    if (crCur != old || (down & KEY_A)) { cryLast = 0; cryWant = crCur; }
+}
 static void toolsOpenIt(void) { tlOpen = 1; tlSub = 0; tlCur = 0; }
 static void drawToolsTop(void) {
     C2D_TargetClear(topT, cBg);
@@ -3488,6 +3640,7 @@ static void drawToolsTop(void) {
     }
     if (tlSub == 2) { drawDailyTop(); return; }
     if (tlSub == 3) { drawMvTop(); return; }
+    if (tlSub == 4) { drawCryTop(); return; }
     T(8, 1, 0.7f, cText, "BERRIES");
     TR(392, 6, 0.4f, cDim, "%s", brSort ? "by hours" : "by item number");
     for (int i = 0; i != 8 && brScr + i < NBERRY; i++) {
@@ -3499,9 +3652,10 @@ static void drawToolsTop(void) {
 }
 static void drawToolsBottom(void) {
     C2D_DrawRectSolid(0, 0, Z_PANEL, 320, 24, cRed);
-    TC(160, 3, 0.5f, cText, tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
+    TC(160, 3, 0.5f, cText, tlSub == 4 ? "POKEMON CRIES" : tlSub == 3 ? "MOVES AND ABILITIES" : tlSub == 2 ? "DAILY AND WEEKLY EVENTS" : tlSub ? "BERRY DETAILS" : "COMPANION TOOLS");
     if (tlSub == 2) { drawDailyBottom(); return; }
     if (tlSub == 3) { drawMvBottom(); return; }
+    if (tlSub == 4) { drawCryBottom(); return; }
     if (!tlSub) { TC(160, 216, 0.34f, cDim, "A: open   B: back"); return; }
     const Berry *b = &berryTab[brIdx[brCur]];
     TC(160, 32, 0.6f, cGold, "%s", itemNames[b->id]);
@@ -3522,12 +3676,13 @@ static void toolsInput(u32 down, u32 rep) {
         if (down & KEY_B) { tlOpen = 0; homeOpen = 1; return; }
         if (rep & KEY_DOWN) tlCur = (tlCur + 1) % TOOLS_N;
         if (rep & KEY_UP) tlCur = (tlCur + TOOLS_N - 1) % TOOLS_N;
-        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } }
+        if (down & KEY_A) { tlSub = tlCur + 1; brCur = brScr = 0; brBuild(); if (tlSub == 2) dyLoad(); if (tlSub == 3) { mvLoad(); mvCur = 1; mvScr = 0; } if (tlSub == 4) { cryLoadCfg(); crFix(); cryLast = 0; cryWant = crCur; } }
         if (down & KEY_TOUCH) { touchPosition t; hidTouchRead(&t); (void)t; }
         return;
     }
     if (tlSub == 2) { dailyInput(down, rep); return; }
     if (tlSub == 3) { mvInput(down, rep); return; }
+    if (tlSub == 4) { cryInput(down, rep); return; }
     if (down & KEY_B) { tlSub = 0; return; }
     if (down & KEY_Y) { brSort = !brSort; brBuild(); brCur = brScr = 0; }
     if (rep & KEY_DOWN) brCur++;
@@ -3721,6 +3876,7 @@ int main(void) {
     tbuf = C2D_TextBufNew(8192);
     initColors();
     quitReq = 0; homeOpen = 1;
+    cryLoadCfg();
     autoLoad(); svLoad();
     dxSprMask = sprPt ? 1 : 2; regApply();
     if (autoSync) startupSync();
@@ -3763,7 +3919,9 @@ int main(void) {
         else if (aboutOpen) { C2D_TargetClear(botT, cBg); C2D_SceneBegin(botT); curScrW = 320; drawAboutBottom(); }
         else { C2D_TargetClear(botT, cBg2); C2D_SceneBegin(botT); curScrW = 320; drawDexBottom(); }
         C3D_FrameEnd(0);
+        cryFrame();
     }
+    cryExit();
     C2D_TextBufDelete(tbuf);
     C2D_Fini();
     C3D_Fini();

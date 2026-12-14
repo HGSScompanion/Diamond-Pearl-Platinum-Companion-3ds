@@ -1,3 +1,7 @@
+1.1.6
+- Companion tools: new "Pokemon cries" entry. Hear the game's own cry for every Pokemon (1-493), with volume and auto-play settings.
+- The Pokedex now plays a Pokemon's cry when you highlight it (turn off with X in the cry explorer).
+
 1.1.5
 - Walkthrough: with a Platinum save loaded, 25 more steps tick themselves from your save (Old Rod, Good Rod, Super Rod, HM06, HM02, HM05, HM07, HM08, Bicycle, Explorer Kit, Exp. Share, Poffin Case, Eevee, Porygon, Coin Case, Metal Coat, Macho Brace and Red Scarf, the Eterna Galactic Building, the Galactic HQ, the lake events, the Elite Four, Cynthia, the Sinnoh Pokedex diploma, the lake guardians and Giratina). Other steps stay manual, and Diamond and Pearl saves keep manual ticks.
 
